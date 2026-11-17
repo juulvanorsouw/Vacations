@@ -914,6 +914,20 @@ export const VACATIONS = [
       "pictures": ["foto-1.jpeg", "foto-2.jpeg", "foto-3.jpeg", "video-1.mp4"]
     },
     {
+      "id": "benalmadena-2023",
+      "title": "Benalmádena",
+      "location": "Benalmádena, Spanje",
+      "country": "ES",
+      "lat": 36.5988,
+      "lon": -4.5162,
+      "startDate": "2023-07-26",
+      "endDate": "2023-08-02",
+      "description": "Een week aan de Costa del Sol in Benalmádena: met de boot vanuit Puerto Marina dolfijnen spotten en avonden op de boulevard tussen de palmen.",
+      "folder": "pictures/benalmadena-2023",
+      "cover": "puerto-marina-boot.mp4",
+      "pictures": ["puerto-marina-boot.mp4", "dolfijn.jpeg", "strand-palmen.jpeg"]
+    },
+    {
       "id": "tallinn-2023",
       "title": "Tallinn",
       "location": "Tallinn, Estland",

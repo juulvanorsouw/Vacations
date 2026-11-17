@@ -28,5 +28,6 @@ export const TRIPS_EN = {
   "kos-2024": { location: "Kos, Greece", description: "A week on the Greek island of Kos." },
   "oslo-2024": { location: "Oslo, Norway", description: "Five months living in Oslo, from February to the end of June." },
   "tschagguns-2023": { location: "Tschagguns, Vorarlberg, Austria", description: "A week of skiing in the Montafon from Tschagguns, with the Golm and a sea of clouds below the gondola." },
+  "benalmadena-2023": { location: "Benalmádena, Spain", description: "A week on the Costa del Sol in Benalmádena: dolphin spotting by boat from Puerto Marina and evenings on the promenade among the palms." },
   "tallinn-2023": { location: "Tallinn, Estonia", description: "A week in Tallinn with a stop in Helsinki." },
 };
