@@ -22,6 +22,7 @@
   --world-land:    #fbf9f4;
   --world-border:  #cfc5b5;
   --world-small:   #a39a8e;
+  --world-flag-edge: rgba(43, 39, 36, .55);
   --tile-filter:   saturate(.45) sepia(.14) brightness(1.04) contrast(.95);
   --attribution-bg: rgba(255, 255, 255, .7);
 
@@ -75,6 +76,7 @@
     --world-land:    #3e3832;
     --world-border:  #554d44;
     --world-small:   #8a8177;
+    --world-flag-edge: rgba(0, 0, 0, .7);
     --tile-filter:   saturate(.4) sepia(.12) brightness(.78) contrast(1.02);
     --attribution-bg: rgba(42, 38, 34, .75);
     color-scheme: dark;
@@ -101,6 +103,7 @@
   --world-land:    #3e3832;
   --world-border:  #554d44;
     --world-small:   #8a8177;
+    --world-flag-edge: rgba(0, 0, 0, .7);
   --tile-filter:   saturate(.4) sepia(.12) brightness(.78) contrast(1.02);
   --attribution-bg: rgba(42, 38, 34, .75);
   color-scheme: dark;

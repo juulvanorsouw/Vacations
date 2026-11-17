@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import * as d3 from "d3";
 import * as topojson from "topojson-client";
 import { ISO2_TO_NUM, LAND_NAMEN, CONTINENT_BOUNDS, CONTINENT_COUNTRIES, MAINLAND_BOUNDS } from "@/data/worldMeta";
-import { visitedCountrySet } from "@/lib/helpers";
+import { visitedCountrySet, flagSrc } from "@/lib/helpers";
 import { t, getLang, countryName } from "@/lib/i18n";
 
 // Colours come from CSS variables (index.css) so the map follows dark mode.
@@ -25,6 +25,18 @@ export default function WorldView({ vacations, active, lang }) { // eslint-disab
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState(null);
   const [focus, setFocus] = useState("world");
+  // Visited countries as plain red or as their flag; the choice is remembered.
+  const [fill, setFill] = useState(() => {
+    try { return localStorage.getItem("worldFill") === "flags" ? "flags" : "red"; } catch { return "red"; }
+  });
+  const fillRef = useRef(fill);
+  useEffect(() => {
+    fillRef.current = fill;
+    stateRef.current.flagLayer?.style("display", fill === "flags" ? null : "none");
+    // No red underneath the flags: it would show through along every edge.
+    stateRef.current.svg?.selectAll(".world-country.visited").style("fill", fill === "flags" ? UNVISITED : VISITED);
+    try { localStorage.setItem("worldFill", fill); } catch { /* ignore */ }
+  }, [fill, loaded]);
 
   useEffect(() => {
     if (!active || loaded) return;
@@ -103,7 +115,7 @@ export default function WorldView({ vacations, active, lang }) { // eslint-disab
         .datum({ type: "Feature", geometry: geom })
         .attr("class", "world-country" + (isVis ? " visited" : ""))
         .attr("d", pathGen)
-        .style("fill", isVis ? VISITED : UNVISITED)
+        .style("fill", isVis ? (fillRef.current === "flags" ? UNVISITED : VISITED) : UNVISITED)
         .style("stroke", "none")
         .style("transition", "opacity .12s")
         .on("mouseenter", function () { if (isVis) d3.select(this).style("opacity", 0.8); })
@@ -129,6 +141,70 @@ export default function WorldView({ vacations, active, lang }) { // eslint-disab
     });
 
     g.append("path").datum(borders).attr("d", pathGen).style("fill", "none").style("stroke", BORDER).attr("stroke-width", 0.45);
+
+    // Flag layer: each visited country's flag, cut to the country's outline.
+    // The mainland (the largest piece and what lies near it) shares one flag;
+    // every far-away piece (Svalbard, the Canaries) gets its own, so a flag is
+    // never stretched across an ocean and no piece is left without one.
+    // Pieces the red map leaves unvisited (French Guiana) get no flag either.
+    const defs = svg.append("defs");
+    const flagLayer = g.append("g").style("display", fillRef.current === "flags" ? null : "none");
+    let clipNo = 0;
+    countries.features.filter((f) => visited.has(+f.id)).forEach((f) => {
+      const id = +f.id, src = flagSrc(NUM_TO_ISO2[id]);
+      if (!src || !f.geometry) return;
+      const mb = MAINLAND_BOUNDS[id];
+      const polys = (f.geometry.type === "MultiPolygon" ? f.geometry.coordinates : [f.geometry.coordinates]).filter((poly) => {
+        if (!mb) return true;
+        const c = centroid(poly[0]);
+        return c[0] >= mb.minLon && c[0] <= mb.maxLon && c[1] >= mb.minLat && c[1] <= mb.maxLat;
+      });
+      if (!polys.length) return;
+      const feats = polys.map((c) => ({ type: "Feature", geometry: { type: "Polygon", coordinates: c } }));
+      const main = feats.reduce((a, b) => (d3.geoArea(b) > d3.geoArea(a) ? b : a));
+      const [[mx0, my0], [mx1, my1]] = pathGen.bounds(main);
+      const padX = (mx1 - mx0) * 0.25, padY = (my1 - my0) * 0.25;
+      // The mainland shares its flag only with small islands just off its coast.
+      // Every sizeable separate piece (Sicily, Sardinia, Crete, European Turkey,
+      // Svalbard) and every far-away one gets a whole flag of its own.
+      const withMain = [main], own = [];
+      feats.forEach((p) => {
+        if (p === main) return;
+        const [[x0, y0], [x1, y1]] = pathGen.bounds(p);
+        const [cx, cy] = pathGen.centroid(p);
+        const small = Math.max(x1 - x0, y1 - y0) < 2;
+        const close = cx >= mx0 - padX && cx <= mx1 + padX && cy >= my0 - padY && cy <= my1 + padY;
+        (small && close ? withMain : own).push(p);
+      });
+      const cg = flagLayer.append("g")
+        .on("mousemove", (e) => showName(e, id, true))
+        .on("mouseleave", hideName)
+        .on("click", (e) => showName(e, id, true, 1800));
+      const FLAG_RATIO = 4 / 3, MAX_STRETCH = 1.8;
+      const addFlag = (geom) => {
+        const d = pathGen(geom);
+        if (!d) return;
+        const [[x0, y0], [x1, y1]] = pathGen.bounds(geom);
+        const w = x1 - x0 + 1, h = y1 - y0 + 1; // a hair larger, so no sliver stays uncovered
+        // Show the whole flag: stretch it to the piece's box (up to MAX_STRETCH),
+        // and only crop what is left after that, so emblems like Turkey's
+        // crescent or Norway's cross stay in view on wide or tall countries.
+        let iw = w, ih = h;
+        const boxRatio = w / h;
+        if (boxRatio > FLAG_RATIO * MAX_STRETCH) ih = w / (FLAG_RATIO * MAX_STRETCH);
+        else if (boxRatio < FLAG_RATIO / MAX_STRETCH) iw = h * (FLAG_RATIO / MAX_STRETCH);
+        const clipId = "flag-clip-" + clipNo++;
+        defs.append("clipPath").attr("id", clipId).append("path").attr("d", d);
+        cg.append("image").attr("href", src)
+          .attr("x", x0 - 0.5 - (iw - w) / 2).attr("y", y0 - 0.5 - (ih - h) / 2).attr("width", iw).attr("height", ih)
+          .attr("preserveAspectRatio", "none").attr("clip-path", `url(#${clipId})`);
+        cg.append("path").attr("d", d).style("fill", "none").style("stroke", "var(--world-flag-edge)")
+          .attr("stroke-width", 0.8).style("vector-effect", "non-scaling-stroke");
+      };
+      addFlag({ type: "Feature", geometry: { type: "MultiPolygon", coordinates: withMain.map((p) => p.geometry.coordinates) } });
+      own.forEach(addFlag);
+    });
+    stateRef.current.flagLayer = flagLayer;
 
     // Countries too small to see as a shape at world view (Monaco, Andorra,
     // Liechtenstein, Vatican City, Malta, ...; Luxembourg is just big enough) get a dot: red when
@@ -197,6 +273,22 @@ export default function WorldView({ vacations, active, lang }) { // eslint-disab
         <svg ref={svgRef} className="w-full h-full block cursor-grab active:cursor-grabbing bg-[var(--world-water)]" role="img" aria-label={t("worldMapLabel")} />
         {error && (
           <div className="absolute inset-0 flex items-center justify-center text-sm text-ink-2">{t(error)}</div>
+        )}
+        {loaded && (
+          <div className="absolute left-3 top-3 flex items-center gap-3 bg-paper/90 backdrop-blur-md shadow-sm rounded-[4px] px-3 py-1.5 text-[13px]" role="group" aria-label={t("worldFill")}>
+            {["red", "flags"].map((m) => (
+              <button
+                key={m}
+                onClick={() => setFill(m)}
+                aria-pressed={fill === m}
+                className={`py-0.5 underline-offset-4 decoration-2 transition-colors ${
+                  fill === m ? "text-ink underline decoration-pin" : "text-ink-2 hover:text-ink"
+                }`}
+              >
+                {t(m === "red" ? "fillRed" : "fillFlags")}
+              </button>
+            ))}
+          </div>
         )}
       </div>
 
