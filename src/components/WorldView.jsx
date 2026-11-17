@@ -25,18 +25,6 @@ export default function WorldView({ vacations, active, lang }) { // eslint-disab
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState(null);
   const [focus, setFocus] = useState("world");
-  // Visited countries as plain red or as their flag; the choice is remembered.
-  const [fill, setFill] = useState(() => {
-    try { return localStorage.getItem("worldFill") === "flags" ? "flags" : "red"; } catch { return "red"; }
-  });
-  const fillRef = useRef(fill);
-  useEffect(() => {
-    fillRef.current = fill;
-    stateRef.current.flagLayer?.style("display", fill === "flags" ? null : "none");
-    // No red underneath the flags: it would show through along every edge.
-    stateRef.current.svg?.selectAll(".world-country.visited").style("fill", fill === "flags" ? UNVISITED : VISITED);
-    try { localStorage.setItem("worldFill", fill); } catch { /* ignore */ }
-  }, [fill, loaded]);
 
   useEffect(() => {
     if (!active || loaded) return;
@@ -115,7 +103,8 @@ export default function WorldView({ vacations, active, lang }) { // eslint-disab
         .datum({ type: "Feature", geometry: geom })
         .attr("class", "world-country" + (isVis ? " visited" : ""))
         .attr("d", pathGen)
-        .style("fill", isVis ? (fillRef.current === "flags" ? UNVISITED : VISITED) : UNVISITED)
+        // Visited countries are shown by the flag layer on top, so the base stays plain.
+        .style("fill", UNVISITED)
         .style("stroke", "none")
         .style("transition", "opacity .12s")
         .on("mouseenter", function () { if (isVis) d3.select(this).style("opacity", 0.8); })
@@ -148,7 +137,7 @@ export default function WorldView({ vacations, active, lang }) { // eslint-disab
     // never stretched across an ocean and no piece is left without one.
     // Pieces the red map leaves unvisited (French Guiana) get no flag either.
     const defs = svg.append("defs");
-    const flagLayer = g.append("g").style("display", fillRef.current === "flags" ? null : "none");
+    const flagLayer = g.append("g");
     let clipNo = 0;
     countries.features.filter((f) => visited.has(+f.id)).forEach((f) => {
       const id = +f.id, src = flagSrc(NUM_TO_ISO2[id]);
@@ -204,7 +193,6 @@ export default function WorldView({ vacations, active, lang }) { // eslint-disab
       addFlag({ type: "Feature", geometry: { type: "MultiPolygon", coordinates: withMain.map((p) => p.geometry.coordinates) } });
       own.forEach(addFlag);
     });
-    stateRef.current.flagLayer = flagLayer;
 
     // Countries too small to see as a shape at world view (Monaco, Andorra,
     // Liechtenstein, Vatican City, Malta, ...; Luxembourg is just big enough) get a dot: red when
@@ -273,22 +261,6 @@ export default function WorldView({ vacations, active, lang }) { // eslint-disab
         <svg ref={svgRef} className="w-full h-full block cursor-grab active:cursor-grabbing bg-[var(--world-water)]" role="img" aria-label={t("worldMapLabel")} />
         {error && (
           <div className="absolute inset-0 flex items-center justify-center text-sm text-ink-2">{t(error)}</div>
-        )}
-        {loaded && (
-          <div className="absolute left-3 top-3 flex items-center gap-3 bg-paper/90 backdrop-blur-md shadow-sm rounded-[4px] px-3 py-1.5 text-[13px]" role="group" aria-label={t("worldFill")}>
-            {["red", "flags"].map((m) => (
-              <button
-                key={m}
-                onClick={() => setFill(m)}
-                aria-pressed={fill === m}
-                className={`py-0.5 underline-offset-4 decoration-2 transition-colors ${
-                  fill === m ? "text-ink underline decoration-pin" : "text-ink-2 hover:text-ink"
-                }`}
-              >
-                {t(m === "red" ? "fillRed" : "fillFlags")}
-              </button>
-            ))}
-          </div>
         )}
       </div>
 
