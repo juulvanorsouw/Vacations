@@ -33,6 +33,33 @@
 
 export const VACATIONS = [
     {
+      "id": "sofia-2026",
+      "title": "Sofia",
+      "location": "Sofia, Bulgarije",
+      "country": "BG",
+      "lat": 42.6977,
+      "lon": 23.3219,
+      "startDate": "2026-11-26",
+      "endDate": "2026-11-30",
+      "description": "Een lang weekend Sofia: fakkels op de tribune bij Lokomotiv, basketbal Bulgarije–Denemarken in Arena 8888, de Alexander Nevski-kathedraal bij nacht en door de sneeuw op de Vitosha naar de Bojana-waterval.",
+      "folder": "pictures/sofia-2026",
+      "cover": "lokomotiv-fakkels.mp4",
+      "pictures": [
+        "lokomotiv-fakkels.mp4",
+        "stadion-ingang.jpeg",
+        "sveta-sofia-beeld.jpeg",
+        "tram-graf-ignatiev.jpeg",
+        "standbeeld-pose.jpeg",
+        "cska-stadion.jpeg",
+        "zahari-stojanov-beeld.jpeg",
+        "alexander-nevski-nacht.jpeg",
+        "basketbal-bulgarije-denemarken.mp4",
+        "vitosha-bos-mist.mp4",
+        "sneeuwbrug-vitosha.jpeg",
+        "bojana-waterval.jpeg"
+      ]
+    },
+    {
       "id": "china-2026",
       "title": "China",
       "location": "Chongqing, Zhangjiajie en Chengdu, China",
