@@ -1,10 +1,13 @@
 import { useRef } from "react";
 import { t, LANGS } from "@/lib/i18n";
 
-const TABS = ["wall", "map", "world"];
+const TRIP_TABS = ["wall", "map", "world"];
+const SHIRT_TABS = ["rack", "stadiums"];
 
-export default function Header({ view, onViewChange, tripCount, countryCount, lang, onLangChange, theme, onToggleTheme }) {
+export default function Header({ site, onToggleSite, view, onViewChange, tripCount, countryCount, shirtCount, stadiumCount, lang, onLangChange, theme, onToggleTheme }) {
   const listRef = useRef(null);
+  const shirts = site === "shirts";
+  const TABS = shirts ? SHIRT_TABS : TRIP_TABS;
 
   // Arrow keys move between tabs, as a tablist should.
   function onKeyDown(e) {
@@ -25,11 +28,15 @@ export default function Header({ view, onViewChange, tripCount, countryCount, la
       <div className="h-[54px] flex items-center justify-between gap-2 sm:gap-3 pl-[max(.75rem,env(safe-area-inset-left))] pr-[max(.75rem,env(safe-area-inset-right))] sm:px-5">
         <a
           href="#"
-          onClick={(e) => { e.preventDefault(); onViewChange("wall"); }}
-          className="font-hand text-[22px] sm:text-[26px] leading-none text-ink -rotate-2 shrink-0 no-underline"
-          aria-label={t("homeLabel")}
+          onClick={(e) => { e.preventDefault(); onToggleSite(); }}
+          className={`group font-hand ${shirts ? "text-[18px] min-[400px]:text-[20px]" : "text-[22px]"} sm:text-[26px] leading-none text-ink -rotate-2 shrink-0 no-underline flex items-center gap-1 sm:gap-1.5`}
+          aria-label={t(shirts ? "toTrips" : "toShirts")}
         >
-          {t("siteName")}
+          {/* Clicking the title swaps between the travels and the football shirts. */}
+          <span key={site} className="title-in">{t(shirts ? "shirtsName" : "siteName")}</span>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="text-pin shrink-0 transition-transform duration-300 group-hover:rotate-180">
+            <path d="M4 8h14l-4-4M20 16H6l4 4" />
+          </svg>
         </a>
 
         {/* Text tabs with a red underline: the one pill on a screen is kept for its main action. */}
@@ -54,11 +61,19 @@ export default function Header({ view, onViewChange, tripCount, countryCount, la
         </div>
 
         <div className="flex items-center gap-2 min-[400px]:gap-3 sm:gap-4 shrink-0 text-xs text-ink-2 tabular-nums">
-          <span className="hidden md:inline">
-            <button className="hover:text-ink transition-colors" onClick={() => onViewChange("wall")}>{t("trips", tripCount)}</button>
-            <span aria-hidden="true"> · </span>
-            <button className="hover:text-ink transition-colors" onClick={() => onViewChange("world")}>{t("countries", countryCount)}</button>
-          </span>
+          {shirts ? (
+            <span className="hidden md:inline">
+              <button className="hover:text-ink transition-colors" onClick={() => onViewChange("rack")}>{t("shirtsN", shirtCount)}</button>
+              <span aria-hidden="true"> · </span>
+              <button className="hover:text-ink transition-colors" onClick={() => onViewChange("stadiums")}>{t("stadiumsN", stadiumCount)}</button>
+            </span>
+          ) : (
+            <span className="hidden md:inline">
+              <button className="hover:text-ink transition-colors" onClick={() => onViewChange("wall")}>{t("trips", tripCount)}</button>
+              <span aria-hidden="true"> · </span>
+              <button className="hover:text-ink transition-colors" onClick={() => onViewChange("world")}>{t("countries", countryCount)}</button>
+            </span>
+          )}
           <button
             onClick={onToggleTheme}
             aria-label={theme === "dark" ? t("lightMode") : t("darkMode")}

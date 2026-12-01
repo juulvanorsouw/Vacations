@@ -339,6 +339,54 @@ body {
 .leaflet-bottom.leaflet-right { margin-bottom: 4px; margin-right: 4px; }
 
 
+/* ── Football shirts: the same wall, with pitch green in place of the red pin.
+   App sets data-site="shirts" on <html> while that side is open. ── */
+:root { --shirt-edge: rgba(43, 39, 36, .5); }
+:root[data-site="shirts"] { --pin: #2c7a4b; --pin-soft: #dcefe0; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --shirt-edge: rgba(255, 240, 220, .45); }
+  :root[data-site="shirts"]:not([data-theme="light"]) { --pin: #63b883; --pin-soft: #263d2e; }
+}
+:root[data-theme="dark"] { --shirt-edge: rgba(255, 240, 220, .45); }
+:root[data-site="shirts"][data-theme="dark"] { --pin: #63b883; --pin-soft: #263d2e; }
+
+@keyframes title-in { from { opacity: 0; transform: rotateX(-90deg); } to { opacity: 1; transform: none; } }
+.title-in { display: inline-block; animation: title-in .3s ease-out both; }
+@media (prefers-reduced-motion: reduce) { .title-in { animation: none; } }
+
+.shirt-card {
+  position: relative; display: flex; flex-direction: column; gap: 4px; min-width: 0;
+  background: var(--paper); border: 1px solid var(--line); border-radius: 4px;
+  padding: 16px 10px 10px; text-align: center; box-shadow: var(--shadow-sm);
+  transform: rotate(var(--tilt, 0deg)); transition: transform .2s, box-shadow .2s;
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+}
+.shirt-card::before {
+  content: ""; position: absolute; top: -9px; left: 50%; width: 58px; height: 18px; margin-left: -29px;
+  background: var(--tape); transform: rotate(-3deg);
+}
+@media (hover: hover) { .shirt-card:hover { transform: translateY(-4px); box-shadow: var(--shadow); } }
+.shirt-card:focus-visible { transform: translateY(-4px); box-shadow: var(--shadow); }
+.shirt-photo { display: block; width: 100%; aspect-ratio: 12 / 11; object-fit: contain; }
+@media (prefers-reduced-motion: reduce) { .shirt-card { transition: none; } }
+
+.st-map { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+.st-map:active { cursor: grabbing; }
+.st-map .sphere { fill: var(--world-water); }
+.st-map .grat { fill: none; stroke: var(--world-grid); stroke-width: .4; vector-effect: non-scaling-stroke; }
+.st-map .landp { fill: var(--world-land); stroke: var(--world-border); stroke-width: .6; vector-effect: non-scaling-stroke; }
+.st-map .landp.has { fill: var(--pin-soft); }
+.st-map .pin { cursor: pointer; outline: none; }
+.st-map .pin circle { fill: var(--pin); stroke: var(--paper); stroke-width: 2; }
+.st-map .pin .n { fill: var(--paper); font: 700 10px var(--font-sans); text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.st-map .pin .lbl {
+  font: 600 12px var(--font-sans); fill: var(--ink); paint-order: stroke; stroke: var(--paper);
+  stroke-width: 3px; stroke-linejoin: round; opacity: 0; pointer-events: none;
+}
+.st-map .pin:hover .lbl, .st-map .pin:focus-visible .lbl, .st-map .pin.sel .lbl { opacity: 1; }
+.st-map .pin.sel circle, .st-map .pin:focus-visible circle { stroke: var(--ink); stroke-width: 2.5; }
+.st-map .pin.off { opacity: .22; }
+
 /* ── Gallery hover ── */
 .gallery-media { transition: transform .2s, box-shadow .2s; }
 .gallery-media:hover { transform: scale(1.03); box-shadow: var(--shadow-sm); }
