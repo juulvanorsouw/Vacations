@@ -6,13 +6,18 @@ import WallView from "@/components/WallView";
 import TripPage, { PANEL_WIDTH } from "@/components/TripPage";
 import Lightbox from "@/components/Lightbox";
 import { VACATIONS } from "@/data/vacations";
+import { SHIRTS } from "@/data/shirts";
 import { visitedCountrySet } from "@/lib/helpers";
 import { setLang as setI18nLang, initialLang, saveLang, t } from "@/lib/i18n";
 
 const VIEWS = ["wall", "map", "world"];
+// The football shirts are a second site behind the title: #rack and #stadiums.
+const SHIRT_VIEWS = ["rack", "stadiums"];
+const STADIUM_COUNT = new Set(SHIRTS.map((s) => s.stadium).filter(Boolean)).size;
 
 // The world map pulls in d3; load it the first time someone opens that tab.
 const WorldView = lazy(() => import("@/components/WorldView"));
+const ShirtsView = lazy(() => import("@/components/ShirtsView"));
 
 // Desktop (>= 1024px) docks the trip page on the right; smaller screens get it full screen.
 const DESKTOP = "(min-width: 1024px)";
@@ -61,14 +66,25 @@ export default function App() {
   }, [theme]);
   const toggleTheme = () => setTheme(effectiveTheme === "dark" ? "light" : "dark");
   setI18nLang(lang);
+
+  // Which side is open: the travels, or the football shirts behind the title.
+  const [site, setSite] = useState(() => (SHIRT_VIEWS.includes(readHash()) ? "shirts" : "trips"));
+  const [shirtView, setShirtView] = useState(() => (readHash() === "stadiums" ? "stadiums" : "rack"));
+  const [shirtsSeen, setShirtsSeen] = useState(site === "shirts");
+  useEffect(() => {
+    if (site === "shirts") setShirtsSeen(true);
+    // Swaps the red pin accent for pitch green (see index.css).
+    document.documentElement.dataset.site = site;
+  }, [site]);
+
   useEffect(() => {
     document.documentElement.lang = lang;
-    document.title = t("siteName");
+    document.title = t(site === "shirts" ? "shirtsName" : "siteName");
     // Home-screen install picks up the app name in the current language.
     const m = document.getElementById("manifest");
     if (m) m.href = m.href.replace(/manifest(\.en)?\.webmanifest/, lang === "en" ? "manifest.en.webmanifest" : "manifest.webmanifest");
     saveLang(lang);
-  }, [lang]);
+  }, [lang, site]);
 
   const vacations = useMemo(
     () => VACATIONS.slice().sort((a, b) => (b.startDate || "").localeCompare(a.startDate || "")),
@@ -114,8 +130,13 @@ export default function App() {
   // Switching views from the header (only reachable with the docked panel)
   // closes the trip; its history entry becomes the new view's.
   function changeView(v) {
+    if (SHIRT_VIEWS.includes(v)) { setShirtView(v); return; }
     if (modalTripId) setModalTripId(null);
     setView(v);
+  }
+  function toggleSite() {
+    if (modalTripId) setModalTripId(null);
+    setSite((s) => (s === "shirts" ? "trips" : "shirts"));
   }
 
   function handleViewOnMap(id) {
@@ -132,17 +153,19 @@ export default function App() {
 
   // Keep the URL in sync so a trip or a view can be shared.
   useEffect(() => {
-    const target = modalTripId ? "#" + modalTripId : view === "wall" ? "" : "#" + view;
+    const target = modalTripId ? "#" + modalTripId : site === "shirts" ? "#" + shirtView : view === "wall" ? "" : "#" + view;
     const current = window.location.hash;
     if (current === target || (!target && !current)) return;
     history.replaceState(null, "", target || window.location.pathname + window.location.search);
-  }, [modalTripId, view]);
+  }, [modalTripId, view, site, shirtView]);
 
   useEffect(() => {
     function onHashChange() {
       const h = readHash();
       if (vacations.some((v) => v.id === h)) { setModalTripId(h); return; }
       setModalTripId(null);
+      if (SHIRT_VIEWS.includes(h)) { setSite("shirts"); setShirtView(h); return; }
+      setSite("trips");
       if (VIEWS.includes(h)) setView(h);
     }
     window.addEventListener("hashchange", onHashChange);
@@ -164,14 +187,14 @@ export default function App() {
         return;
       }
       if (e.key === "Escape") mapRef.current?.closeSheet();
-      if (!modalTrip && view === "map" && !e.target.closest?.("[role=tablist]")) {
+      if (!modalTrip && site === "trips" && view === "map" && !e.target.closest?.("[role=tablist]")) {
         if (e.key === "ArrowLeft") mapRef.current?.navigateTrip(-1);
         if (e.key === "ArrowRight") mapRef.current?.navigateTrip(1);
       }
     }
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [lightbox, modalTrip, modalIdx, view, vacations]);
+  }, [lightbox, modalTrip, modalIdx, view, site, vacations]);
 
   // The map also resizes when the docked trip panel narrows or widens it.
   const panelOpen = docked && !!modalTrip;
@@ -181,22 +204,29 @@ export default function App() {
 
   return (
     <>
-      <Header view={view} onViewChange={changeView} tripCount={vacations.length} countryCount={countryCount} lang={lang} onLangChange={setLang} theme={effectiveTheme} onToggleTheme={toggleTheme} />
+      <Header site={site} onToggleSite={toggleSite} view={site === "shirts" ? shirtView : view} onViewChange={changeView} tripCount={vacations.length} countryCount={countryCount} shirtCount={SHIRTS.length} stadiumCount={STADIUM_COUNT} lang={lang} onLangChange={setLang} theme={effectiveTheme} onToggleTheme={toggleTheme} />
 
       <main
         className="fixed left-0 right-0 top-[calc(54px+env(safe-area-inset-top))] bottom-0 overflow-hidden"
         style={docked && modalTrip ? { right: PANEL_WIDTH } : undefined}
       >
-        <div className={`absolute inset-0 overflow-y-auto transition-opacity duration-200 ${view === "wall" ? "opacity-100 visible" : "opacity-0 invisible"}`}>
+        <div className={`absolute inset-0 overflow-y-auto transition-opacity duration-200 ${site === "trips" && view === "wall" ? "opacity-100 visible" : "opacity-0 invisible"}`}>
           <WallView vacations={vacations} countryCount={countryCount} onOpenModal={openTrip} />
         </div>
-        <div className={`absolute inset-0 transition-opacity duration-200 ${view === "map" ? "opacity-100 visible" : "opacity-0 invisible"}`}>
+        <div className={`absolute inset-0 transition-opacity duration-200 ${site === "trips" && view === "map" ? "opacity-100 visible" : "opacity-0 invisible"}`}>
           <MapView ref={mapRef} vacations={vacations} lang={lang} onOpenModal={openTrip} onOpenLightbox={openLightbox} />
         </div>
-        <div className={`absolute inset-0 transition-opacity duration-200 ${view === "world" ? "opacity-100 visible" : "opacity-0 invisible"}`}>
+        <div className={`absolute inset-0 transition-opacity duration-200 ${site === "trips" && view === "world" ? "opacity-100 visible" : "opacity-0 invisible"}`}>
           {worldSeen && (
             <Suspense fallback={null}>
-              <WorldView vacations={vacations} active={view === "world"} lang={lang} />
+              <WorldView vacations={vacations} active={site === "trips" && view === "world"} lang={lang} />
+            </Suspense>
+          )}
+        </div>
+        <div className={`absolute inset-0 transition-opacity duration-200 ${site === "shirts" ? "opacity-100 visible" : "opacity-0 invisible"}`}>
+          {shirtsSeen && (
+            <Suspense fallback={null}>
+              <ShirtsView view={shirtView} onViewChange={changeView} lang={lang} />
             </Suspense>
           )}
         </div>
