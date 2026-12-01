@@ -59,7 +59,7 @@ export const SHIRTS = [
   { club: "FC Emmen", country: "NL", year: 2022, type: "special", brand: "hummel", colors: ["#d8454f", "#d8454f", W], pattern: "plain", stadium: "emmen" }, // #CheckJeBallen shirt? not a regular home shirt
   { club: "FC De Weg Kwijt", country: "NL", year: 2024, season: "2024–27", type: "home", brand: "", colors: ["#7ac142", W, K], pattern: "stripes", stadium: "bvv", player: "18" }, // own team, worn 2024 until at least 2027
   { club: "Nederland", country: "NL", year: 2026, national: true, type: "home", brand: "Nike", colors: ["#f4581c", "#f4581c", K], pattern: "plain", stadium: "arena", player: "Dumfries 22" },
-  { club: "Nederland", country: "NL", year: 2012, national: true, type: "away", brand: "Nike", colors: [K, K, "#f36c21"], pattern: "plain", stadium: "arena" },
+  { club: "Nederland", country: "NL", year: 2012, national: true, type: "away", brand: "Nike", colors: [K, K, "#f36c21"], pattern: "plain", stadium: "arena", player: "Robben 11" },
   { club: "Inter", country: "IT", year: 2025, type: "home", brand: "Nike", colors: ["#0a3d91", K], pattern: "stripes", stadium: "sansiro", player: "Dumfries 2" },
   { club: "AC Milan", country: "IT", year: 2006, type: "home", brand: "adidas", colors: [R, K], pattern: "stripes", stadium: "sansiro", player: "Kaká 22" },
   { club: "Fiorentina", country: "IT", year: 1998, type: "home", brand: "Fila", colors: ["#4b2f9c", "#4b2f9c", W], pattern: "plain", stadium: "franchi", player: "Batistuta 9" },
@@ -75,7 +75,7 @@ export const SHIRTS = [
   { club: "Japan", country: "JP", year: 1998, national: true, type: "keeper", brand: "Asics", colors: ["#15172b", "#15172b", "#f08a1c"], pattern: "plain", stadium: "tokyo" },
   { club: "Nieuw-Zeeland", country: "NZ", year: 2026, national: true, type: "away", brand: "Puma", colors: [W, W, K], pattern: "plain", stadium: "sky", player: "Payne 2" }, // World Cup 2026; most sources call the white one the away shirt
   { club: "Sporting Clube da Praia", country: "CV", season: "?", type: "home", brand: "Millennium", colors: ["#1f6b3f", W, K], pattern: "hoops", stadium: "varzea" }, // season unknown
-  { club: "Almirante Brown", country: "AR", year: 2026, season: "2026", type: "away", brand: "Retiel", colors: ["#23252e", "#23252e", "#e9b800"], pattern: "plain", stadium: "sarmiento" }, // black and gold alternate of 2026
+  { club: "Almirante Brown", country: "AR", year: 2026, season: "2026", type: "away", brand: "Retiel", colors: ["#23252e", "#23252e", "#e9b800"], pattern: "plain", stadium: "sarmiento" }, // sold as "Alternativa rayada 2026" (Barbetta Deportes)
   { club: "Deportivo Mandiyú", country: "AR", year: 2025, type: "home", brand: "Retiel", colors: ["#2f7a3a", W], pattern: "sleeves", stadium: "mandiyu" },
   // Overig: not football shirts
   { club: "Aston Martin F1", country: "ENG", year: 2023, season: "2023", type: "other", brand: "", colors: ["#1a7f86", "#1a7f86", W], pattern: "plain", player: "Alonso 14" },
