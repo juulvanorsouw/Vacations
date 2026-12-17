@@ -5,8 +5,9 @@ import { ISO2_TO_NUM, LAND_NAMEN, CONTINENT_BOUNDS, CONTINENT_COUNTRIES, MAINLAN
 import { visitedCountrySet, flagSrc } from "@/lib/helpers";
 import { t, getLang, countryName } from "@/lib/i18n";
 
-// Colours come from CSS variables (index.css) so the map follows dark mode.
-const WATER = "var(--world-water)", GRID = "var(--world-grid)", VISITED = "var(--pin)", UNVISITED = "var(--world-land)", BORDER = "var(--world-border)", SMALL = "var(--world-small)";
+// The map is painted on a canvas, not built as SVG: on a dark phone Samsung
+// Internet repaints SVG in its own night mode (whatever colour scheme the page
+// declares), which greyed out the flags. Browsers leave canvas pixels alone.
 
 const NUM_TO_ISO2 = Object.fromEntries(Object.entries(ISO2_TO_NUM).map(([iso, n]) => [n, iso]));
 
@@ -17,10 +18,33 @@ function getVisitedNums(vacations) {
   return set;
 }
 
+// Flag pictures, loaded once. The flag files have no width or height, and not
+// every browser will paint such an SVG on a canvas, so a size is added first.
+const flagCache = new Map();
+function loadFlag(src, onReady) {
+  let entry = flagCache.get(src);
+  if (!entry) {
+    entry = { img: null, waiting: [] };
+    flagCache.set(src, entry);
+    const loading = entry;
+    fetch(src)
+      .then((r) => { if (!r.ok) throw new Error(r.statusText); return r.text(); })
+      .then((text) => {
+        const sized = /<svg[^>]*\swidth=/.test(text) ? text : text.replace("<svg", '<svg width="640" height="480"');
+        const img = new Image();
+        img.onload = () => { loading.img = img; loading.waiting.splice(0).forEach((fn) => fn()); };
+        img.src = URL.createObjectURL(new Blob([sized], { type: "image/svg+xml" }));
+      })
+      .catch((err) => console.warn("Vlag kon niet laden:", src, err));
+  }
+  if (!entry.img) entry.waiting.push(onReady);
+  return entry;
+}
+
 export default function WorldView({ vacations, active, lang }) { // eslint-disable-line no-unused-vars
-  const svgRef = useRef(null);
+  const canvasRef = useRef(null);
   const tooltipRef = useRef(null);
-  const stateRef = useRef({ worldData: null, projection: null, zoom: null, svg: null });
+  const stateRef = useRef({ worldData: null, projection: null, zoom: null, sel: null });
   const [stats, setStats] = useState(null);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState(null);
@@ -39,40 +63,56 @@ export default function WorldView({ vacations, active, lang }) { // eslint-disab
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active]);
 
+  // A canvas does not stretch or recolour by itself: rebuild it when its box
+  // changes size, and repaint it when the theme changes.
+  useEffect(() => {
+    if (!loaded || !active) return;
+    const el = canvasRef.current;
+    let frame = 0;
+    const later = (fn) => { cancelAnimationFrame(frame); frame = requestAnimationFrame(fn); };
+    const resized = new ResizeObserver(() => later(() => {
+      const s = stateRef.current;
+      if (!el.clientWidth || !el.clientHeight || (el.clientWidth === s.W && el.clientHeight === s.H)) return;
+      drawWorldMap(s.worldData);
+    }));
+    resized.observe(el);
+    const repaint = () => later(() => stateRef.current.render?.());
+    const themed = new MutationObserver(repaint);
+    themed.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    const mq = window.matchMedia?.("(prefers-color-scheme: dark)");
+    mq?.addEventListener?.("change", repaint);
+    return () => { cancelAnimationFrame(frame); resized.disconnect(); themed.disconnect(); mq?.removeEventListener?.("change", repaint); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, active]);
+
   function drawWorldMap(world) {
     const visited = getVisitedNums(vacations);
-    // The drawing takes the shape of the screen: on a portrait phone the
-    // viewBox is tall, so zooming to Europe fills the screen instead of a band.
-    const el = svgRef.current;
-    const W = 960;
-    const H = Math.max(500, Math.round(W * ((el.clientHeight || 500) / (el.clientWidth || 960))));
-    const projection = d3.geoNaturalEarth1().scale(153).translate([W / 2, H / 2]);
+    const el = canvasRef.current;
+    const prev = stateRef.current;
+    // Everything is laid out in screen pixels. `unit` is the size of one step of
+    // the 960-wide drawing the map was designed on, so line widths and size
+    // limits below stay the same on every screen.
+    const W = el.clientWidth || 960, H = el.clientHeight || 500;
+    const unit = Math.min(W / 960, H / Math.max(500, 960 * (H / W)));
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    el.width = Math.round(W * dpr);
+    el.height = Math.round(H * dpr);
+    const ctx = el.getContext("2d");
+    const projection = d3.geoNaturalEarth1().scale(153 * unit).translate([W / 2, H / 2]);
     const pathGen = d3.geoPath().projection(projection);
+    const shape = (geo) => new Path2D(pathGen(geo) || "");
     const countries = topojson.feature(world, world.objects.countries);
     const borders = topojson.mesh(world, world.objects.countries, (a, b) => a !== b);
 
-    const svg = d3.select(svgRef.current).attr("viewBox", `0 0 ${W} ${H}`).attr("preserveAspectRatio", "xMidYMid meet");
-    svg.selectAll("*").remove();
-
-    const g = svg.append("g");
+    const sel = d3.select(el);
     // Keep the view inside the globe, so zooming in never shows the empty
     // space above the Arctic (a wide band on portrait phones).
     const sphereBounds = pathGen.bounds({ type: "Sphere" });
-    const dots = { current: null };
-    // viewBox units per screen pixel, so dots can be sized in real pixels.
-    const unitsPerPx = () => W / (el.clientWidth || W);
-    const sizeDots = (k) => dots.current
-      ?.attr("r", function () { return ((this.dataset.visited ? 5.5 : 4) * unitsPerPx()) / k; })
-      .attr("stroke-width", (1.5 * unitsPerPx()) / k);
-    const zoom = d3.zoom().scaleExtent([1, 14]).translateExtent(sphereBounds).on("zoom", (e) => {
-      g.attr("transform", e.transform);
-      sizeDots(e.transform.k); // dots keep the same size on screen whatever the zoom
-    });
-    svg.call(zoom);
-    stateRef.current = { ...stateRef.current, projection, zoom, svg, W, H, sizeDots };
+    const zoom = d3.zoom().scaleExtent([1, 14]).extent([[0, 0], [W, H]]).translateExtent(sphereBounds).on("zoom", () => render());
 
-    g.append("path").datum({ type: "Sphere" }).attr("d", pathGen).style("fill", WATER).style("stroke", BORDER).attr("stroke-width", 0.6);
-    g.append("path").datum(d3.geoGraticule()()).attr("d", pathGen).style("fill", "none").style("stroke", GRID).attr("stroke-width", 0.35);
+    const spherePath = shape({ type: "Sphere" });
+    const gridPath = shape(d3.geoGraticule()());
+    const bordersPath = shape(borders);
 
     function centroid(ring) {
       let lx = 0, ly = 0;
@@ -98,20 +138,17 @@ export default function WorldView({ vacations, active, lang }) { // eslint-disab
     }
     function hideName() { if (tooltipRef.current) tooltipRef.current.style.opacity = "0"; }
 
-    function addPath(geom, id, isVis) {
-      g.append("path")
-        .datum({ type: "Feature", geometry: geom })
-        .attr("class", "world-country" + (isVis ? " visited" : ""))
-        .attr("d", pathGen)
-        // Visited countries are shown by the flag layer on top, so the base stays plain.
-        .style("fill", UNVISITED)
-        .style("stroke", "none")
-        .style("transition", "opacity .12s")
-        .on("mouseenter", function () { if (isVis) d3.select(this).style("opacity", 0.8); })
-        .on("mousemove", (e) => showName(e, id, isVis))
-        .on("mouseleave", function () { d3.select(this).style("opacity", 1); hideName(); })
-        // Touch screens get no hover: a tap shows the name for a moment.
-        .on("click", (e) => showName(e, id, isVis, 1800));
+    // Land: one shape to paint, plus a piece per country to find what the
+    // pointer is on. Visited countries are shown by the flags on top.
+    const landPath = new Path2D();
+    const pieces = [];
+    function addPiece(geom, id, isVis) {
+      const feat = { type: "Feature", geometry: geom };
+      const d = pathGen(feat);
+      if (!d) return;
+      const path = new Path2D(d);
+      landPath.addPath(path);
+      pieces.push({ path, bounds: pathGen.bounds(feat), id, isVis });
     }
 
     countries.features.forEach((feat) => {
@@ -119,26 +156,24 @@ export default function WorldView({ vacations, active, lang }) { // eslint-disab
       const isVis = visited.has(id);
       const bounds = MAINLAND_BOUNDS[id];
       const geom = feat.geometry;
-      if (!isVis || !bounds || geom?.type !== "MultiPolygon") { addPath(geom, id, isVis); return; }
+      if (!isVis || !bounds || geom?.type !== "MultiPolygon") { addPiece(geom, id, isVis); return; }
       const main = [], over = [];
       geom.coordinates.forEach((poly) => {
         const c = centroid(poly[0]);
         (c[0] >= bounds.minLon && c[0] <= bounds.maxLon && c[1] >= bounds.minLat && c[1] <= bounds.maxLat ? main : over).push(poly);
       });
-      if (main.length) addPath({ type: "MultiPolygon", coordinates: main }, id, true);
-      if (over.length) addPath({ type: "MultiPolygon", coordinates: over }, id, false);
+      if (main.length) addPiece({ type: "MultiPolygon", coordinates: main }, id, true);
+      if (over.length) addPiece({ type: "MultiPolygon", coordinates: over }, id, false);
     });
 
-    g.append("path").datum(borders).attr("d", pathGen).style("fill", "none").style("stroke", BORDER).attr("stroke-width", 0.45);
-
-    // Flag layer: each visited country's flag, cut to the country's outline.
+    // Flags: each visited country's flag, cut to the country's outline.
     // The mainland (the largest piece and what lies near it) shares one flag;
     // every far-away piece (Svalbard, the Canaries) gets its own, so a flag is
     // never stretched across an ocean and no piece is left without one.
-    // Pieces the red map leaves unvisited (French Guiana) get no flag either.
-    const defs = svg.append("defs");
-    const flagLayer = g.append("g");
-    let clipNo = 0;
+    // Pieces the map leaves unvisited (French Guiana) get no flag either.
+    let frame = 0;
+    const renderSoon = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => { if (stateRef.current.render === render) render(); }); };
+    const flags = [];
     countries.features.filter((f) => visited.has(+f.id)).forEach((f) => {
       const id = +f.id, src = flagSrc(NUM_TO_ISO2[id]);
       if (!src || !f.geometry) return;
@@ -161,20 +196,17 @@ export default function WorldView({ vacations, active, lang }) { // eslint-disab
         if (p === main) return;
         const [[x0, y0], [x1, y1]] = pathGen.bounds(p);
         const [cx, cy] = pathGen.centroid(p);
-        const small = Math.max(x1 - x0, y1 - y0) < 2;
+        const small = Math.max(x1 - x0, y1 - y0) < 2 * unit;
         const close = cx >= mx0 - padX && cx <= mx1 + padX && cy >= my0 - padY && cy <= my1 + padY;
         (small && close ? withMain : own).push(p);
       });
-      const cg = flagLayer.append("g")
-        .on("mousemove", (e) => showName(e, id, true))
-        .on("mouseleave", hideName)
-        .on("click", (e) => showName(e, id, true, 1800));
+      const picture = loadFlag(src, renderSoon);
       const FLAG_RATIO = 4 / 3, MAX_STRETCH = 1.8;
       const addFlag = (geom) => {
         const d = pathGen(geom);
         if (!d) return;
         const [[x0, y0], [x1, y1]] = pathGen.bounds(geom);
-        const w = x1 - x0 + 1, h = y1 - y0 + 1; // a hair larger, so no sliver stays uncovered
+        const w = x1 - x0 + unit, h = y1 - y0 + unit; // a hair larger, so no sliver stays uncovered
         // Show the whole flag: stretch it to the piece's box (up to MAX_STRETCH),
         // and only crop what is left after that, so emblems like Turkey's
         // crescent or Norway's cross stay in view on wide or tall countries.
@@ -182,13 +214,7 @@ export default function WorldView({ vacations, active, lang }) { // eslint-disab
         const boxRatio = w / h;
         if (boxRatio > FLAG_RATIO * MAX_STRETCH) ih = w / (FLAG_RATIO * MAX_STRETCH);
         else if (boxRatio < FLAG_RATIO / MAX_STRETCH) iw = h * (FLAG_RATIO / MAX_STRETCH);
-        const clipId = "flag-clip-" + clipNo++;
-        defs.append("clipPath").attr("id", clipId).append("path").attr("d", d);
-        cg.append("image").attr("href", src)
-          .attr("x", x0 - 0.5 - (iw - w) / 2).attr("y", y0 - 0.5 - (ih - h) / 2).attr("width", iw).attr("height", ih)
-          .attr("preserveAspectRatio", "none").attr("clip-path", `url(#${clipId})`);
-        cg.append("path").attr("d", d).style("fill", "none").style("stroke", "var(--world-flag-edge)")
-          .attr("stroke-width", 0.8).style("vector-effect", "non-scaling-stroke");
+        flags.push({ path: new Path2D(d), picture, x: x0 - unit / 2 - (iw - w) / 2, y: y0 - unit / 2 - (ih - h) / 2, iw, ih });
       };
       addFlag({ type: "Feature", geometry: { type: "MultiPolygon", coordinates: withMain.map((p) => p.geometry.coordinates) } });
       own.forEach(addFlag);
@@ -205,20 +231,85 @@ export default function WorldView({ vacations, active, lang }) { // eslint-disab
     const sizeOf = (f) => { const [[x0, y0], [x1, y1]] = pathGen.bounds(f); return Math.max(x1 - x0, y1 - y0); };
     const biggest = new Map();
     countries.features.forEach((f) => biggest.set(+f.id, Math.max(biggest.get(+f.id) || 0, sizeOf(f))));
-    const tiny = countries.features.filter((f) => counted.has(+f.id) && biggest.get(+f.id) < 1.5).sort((a, b) => visited.has(+a.id) - visited.has(+b.id)); // red dots on top
-    dots.current = g.append("g").selectAll("circle").data(tiny).join("circle")
-      .attr("cx", (f) => pathGen.centroid(f)[0]).attr("cy", (f) => pathGen.centroid(f)[1])
-      .attr("data-visited", (f) => (visited.has(+f.id) ? "1" : null))
-      .style("fill", (f) => (visited.has(+f.id) ? VISITED : SMALL))
-      .style("stroke", "#fff").style("cursor", "pointer")
-      .on("mousemove", (e, f) => showName(e, +f.id, visited.has(+f.id)))
-      .on("mouseleave", hideName)
-      .on("click", (e, f) => { e.stopPropagation(); showName(e, +f.id, visited.has(+f.id), 1800); });
+    const dots = countries.features
+      .filter((f) => counted.has(+f.id) && biggest.get(+f.id) < 1.5 * unit)
+      .map((f) => ({ id: +f.id, isVis: visited.has(+f.id), at: pathGen.centroid(f) }))
+      .sort((a, b) => a.isVis - b.isVis); // red dots on top
+    const dotRadius = (dot) => (dot.isVis ? 5.5 : 4); // screen pixels, whatever the zoom
 
-    sizeDots(1);
-    computeStats(visited);
-    // 20 of the 21 countries are in Europe: on a phone, start there.
-    if (el.clientWidth < 640) zoomToContinent("Europa", false);
+    // Colours come from CSS variables (index.css) so the map follows dark mode.
+    function render() {
+      const css = getComputedStyle(el);
+      const colour = (name) => css.getPropertyValue(name).trim();
+      const tr = d3.zoomTransform(el), k = tr.k;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, el.width, el.height);
+      ctx.setTransform(dpr * k, 0, 0, dpr * k, dpr * tr.x, dpr * tr.y);
+      ctx.lineJoin = "round";
+
+      ctx.fillStyle = colour("--world-water"); ctx.fill(spherePath);
+      ctx.strokeStyle = colour("--world-border"); ctx.lineWidth = 0.6 * unit; ctx.stroke(spherePath);
+      ctx.strokeStyle = colour("--world-grid"); ctx.lineWidth = 0.35 * unit; ctx.stroke(gridPath);
+      ctx.fillStyle = colour("--world-land"); ctx.fill(landPath);
+      ctx.strokeStyle = colour("--world-border"); ctx.lineWidth = 0.45 * unit; ctx.stroke(bordersPath);
+
+      ctx.strokeStyle = colour("--world-flag-edge"); ctx.lineWidth = 0.8 / k; // same thin edge at every zoom
+      flags.forEach((flag) => {
+        if (flag.picture.img) {
+          ctx.save();
+          ctx.clip(flag.path);
+          ctx.drawImage(flag.picture.img, flag.x, flag.y, flag.iw, flag.ih);
+          ctx.restore();
+        }
+        ctx.stroke(flag.path);
+      });
+
+      const pin = colour("--pin"), small = colour("--world-small");
+      ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5 / k;
+      dots.forEach((dot) => {
+        ctx.beginPath();
+        ctx.arc(dot.at[0], dot.at[1], dotRadius(dot) / k, 0, 2 * Math.PI);
+        ctx.fillStyle = dot.isVis ? pin : small;
+        ctx.fill(); ctx.stroke();
+      });
+    }
+
+    // What lies under a point of the screen: a dot first, then a country.
+    function countryAt(e) {
+      const [sx, sy] = d3.pointer(e, el);
+      const tr = d3.zoomTransform(el);
+      for (let i = dots.length - 1; i >= 0; i--) {
+        const [dx, dy] = tr.apply(dots[i].at);
+        if (Math.hypot(sx - dx, sy - dy) <= dotRadius(dots[i]) + 3) return dots[i];
+      }
+      const [x, y] = tr.invert([sx, sy]);
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      const hit = pieces.find((p) => x >= p.bounds[0][0] && x <= p.bounds[1][0] && y >= p.bounds[0][1] && y <= p.bounds[1][1] && ctx.isPointInPath(p.path, x, y));
+      ctx.restore();
+      return hit;
+    }
+    sel.call(zoom)
+      .on("mousemove.name", (e) => { const hit = countryAt(e); if (hit) showName(e, hit.id, hit.isVis); else hideName(); })
+      .on("mouseleave.name", hideName)
+      // Touch screens get no hover: a tap shows the name for a moment.
+      .on("click.name", (e) => { const hit = countryAt(e); if (hit) showName(e, hit.id, hit.isVis, 1800); });
+
+    stateRef.current = { ...prev, projection, zoom, sel, W, H, render };
+
+    if (prev.projection) {
+      // Rebuilt after a resize: keep looking at the same place, as far in.
+      const old = d3.zoomTransform(el);
+      const centre = prev.projection.invert(old.invert([prev.W / 2, prev.H / 2]));
+      const p = centre && projection(centre);
+      const next = p && p.every(Number.isFinite) ? d3.zoomIdentity.translate(W / 2 - old.k * p[0], H / 2 - old.k * p[1]).scale(old.k) : d3.zoomIdentity;
+      sel.call(zoom.transform, zoom.constrain()(next, [[0, 0], [W, H]], zoom.translateExtent()));
+    } else {
+      computeStats(visited);
+      // 20 of the 21 countries are in Europe: on a phone, start there.
+      if (W < 640) zoomToContinent("Europa", false);
+    }
+    render();
   }
 
   function computeStats(visitedNums) {
@@ -235,10 +326,10 @@ export default function WorldView({ vacations, active, lang }) { // eslint-disab
   }
 
   function zoomToContinent(cont, animate = true) {
-    const { projection, zoom, svg, W, H } = stateRef.current;
-    if (!projection || !zoom || !svg) return;
+    const { projection, zoom, sel, W, H } = stateRef.current;
+    if (!projection || !zoom || !sel) return;
     setFocus(cont);
-    const target = animate ? svg.transition().duration(cont === "world" ? 600 : 750) : svg;
+    const target = animate ? sel.transition().duration(cont === "world" ? 600 : 750) : sel;
     if (cont === "world") { target.call(zoom.transform, d3.zoomIdentity); return; }
     const bounds = CONTINENT_BOUNDS[cont];
     if (!bounds) return;
@@ -258,7 +349,7 @@ export default function WorldView({ vacations, active, lang }) { // eslint-disab
   return (
     <div className="flex flex-col overflow-hidden wall-bg h-full">
       <div className="flex-1 min-h-0 overflow-hidden relative">
-        <svg ref={svgRef} className="w-full h-full block cursor-grab active:cursor-grabbing bg-[var(--world-water)]" role="img" aria-label={t("worldMapLabel")} />
+        <canvas ref={canvasRef} className="w-full h-full block cursor-grab active:cursor-grabbing bg-[var(--world-water)] touch-none" role="img" aria-label={t("worldMapLabel")} />
         {error && (
           <div className="absolute inset-0 flex items-center justify-center text-sm text-ink-2">{t(error)}</div>
         )}
