@@ -3,6 +3,7 @@ import * as d3 from "d3";
 import * as topojson from "topojson-client";
 import { SHIRTS, STADIUMS, COUNTRY_NAMES, shirtSlug } from "@/data/shirts";
 import { t, getLang, locale, countryName } from "@/lib/i18n";
+import Paspop from "@/components/Paspop";
 
 const TYPES = ["home", "away", "third", "keeper", "special", "retro", "other"];
 const TYPE_KEY = { home: "typeHome", away: "typeAway", third: "typeThird", keeper: "typeKeeper", special: "typeSpecial", other: "typeOther", retro: "typeRetro" };
@@ -14,6 +15,7 @@ const capOf = (s) => STADIUMS[s.stadium]?.capacity || 0;
 const landLabel = (code) => COUNTRY_NAMES[code]?.[getLang()] || countryName(code);
 const cityLabel = (st) => (getLang() === "en" && st.cityEn) || st.city;
 const fmt = (n) => new Intl.NumberFormat(locale()).format(n);
+const OWN_ID = SHIRTS.find((s) => s.own)?.id ?? 0;
 const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 // ── The shirt itself: its photo when there is one, otherwise drawn in club colours. ──
@@ -187,6 +189,8 @@ export default function ShirtsView({ view, onViewChange }) {
   const [sort, setSort] = useState("club");
   const [sel, setSel] = useState(null);
   const [detailId, setDetailId] = useState(null);
+  const [wornId, setWornId] = useState(OWN_ID);
+  const paspopRef = useRef(null);
   const mapApi = useRef(null);
   const lastFocus = useRef(null);
   const lang = getLang();
@@ -226,6 +230,10 @@ export default function ShirtsView({ view, onViewChange }) {
   function reset() { setQ(""); setLand(""); setBrand(""); setType(""); }
 
   function selectStadium(key) { setSel(key); mapApi.current?.fly(key); }
+  function wear(id) {
+    setWornId(id);
+    paspopRef.current?.scrollIntoView({ block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" });
+  }
   function openDetail(id) { lastFocus.current = document.activeElement; setDetailId(id); }
   function closeDetail() { setDetailId(null); lastFocus.current?.focus?.(); }
   function showOnMap(key) {
@@ -288,9 +296,14 @@ export default function ShirtsView({ view, onViewChange }) {
         </div>
 
         <section hidden={view !== "rack"}>
+          <div className="grid gap-x-7 gap-y-6 items-start lg:grid-cols-[320px_minmax(0,1fr)]">
+          <aside ref={paspopRef} className="justify-self-center w-full max-w-[340px] lg:sticky lg:top-3 scroll-mt-3">
+            <Paspop shirt={SHIRTS[wornId]} meta={metaLabel(SHIRTS[wornId])} onDetails={() => openDetail(wornId)} />
+            <p className="m-0 mt-2 text-center text-xs text-ink-2">{t("paspopHint")}</p>
+          </aside>
           <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-x-[18px] gap-y-[26px]">
             {list.map((s, i) => (
-              <button key={s.id} className="shirt-card" style={{ "--tilt": `${[-1.3, 0.9, -0.5, 1.4][i % 4]}deg` }} onClick={() => openDetail(s.id)} aria-label={`${s.club} ${seasonLabel(s)}, ${t(TYPE_KEY[s.type])}`}>
+              <button key={s.id} className="shirt-card" style={{ "--tilt": `${[-1.3, 0.9, -0.5, 1.4][i % 4]}deg` }} onClick={() => wear(s.id)} aria-pressed={wornId === s.id} aria-label={`${s.club} ${seasonLabel(s)}, ${t(TYPE_KEY[s.type])}`}>
                 <span className="absolute top-2 right-2 text-[10px] font-bold tracking-wider text-pencil">{s.country}</span>
                 <ShirtArt shirt={s} />
                 <span className="font-hand font-bold text-[21px] leading-[1.05] [overflow-wrap:anywhere]">{s.club}</span>
@@ -299,6 +312,7 @@ export default function ShirtsView({ view, onViewChange }) {
               </button>
             ))}
             {!list.length && <p className="col-span-full py-10 text-center text-ink-2">{t("noShirts")}</p>}
+          </div>
           </div>
         </section>
 

@@ -14,6 +14,7 @@
 //   pattern  "plain" | "stripes" | "hoops" | "halves" | "band" | "hband" | "sleeves"
 //   stadium  a key of STADIUMS below
 //   player   optional name and number on the back
+//   own      true for the shirt Juul wears on the dress-up photo (see Paspop.jsx): that one shows the photo untouched
 //   photo    optional path under public/. Usually not needed: an image in
 //            src/assets/shirts/ named after the shirt is picked up by itself (see shirtSlug)
 //
@@ -58,7 +59,7 @@ export const SHIRTS = [
   { club: "PSV", country: "NL", year: 2025, type: "away", brand: "Puma", colors: ["#1b2340", "#1b2340", W], pattern: "plain", stadium: "philips" },
   { club: "PSV", country: "NL", year: 2004, type: "home", brand: "Nike", colors: [R, W], pattern: "stripes", stadium: "philips", player: "Farfán 17" }, // Champions League sleeve patch
   { club: "FC Emmen", country: "NL", year: 2022, type: "special", brand: "hummel", colors: ["#d8454f", "#d8454f", W], pattern: "plain", stadium: "emmen" }, // #CheckJeBallen shirt? not a regular home shirt
-  { club: "FC De Weg Kwijt", country: "NL", year: 2024, season: "2024–27", type: "home", brand: "", colors: ["#7ac142", W, K], pattern: "stripes", stadium: "bvv", player: "18" }, // own team, worn 2024 until at least 2027
+  { club: "FC De Weg Kwijt", country: "NL", year: 2024, season: "2024–27", type: "home", brand: "", colors: ["#7ac142", W, K], pattern: "stripes", stadium: "bvv", player: "18", own: true }, // own team, worn 2024 until at least 2027
   { club: "Nederland", country: "NL", year: 2026, national: true, type: "home", brand: "Nike", colors: ["#f4581c", "#f4581c", K], pattern: "plain", stadium: "arena", player: "Dumfries 22" },
   { club: "Nederland", country: "NL", year: 2012, national: true, type: "away", brand: "Nike", colors: [K, K, "#f36c21"], pattern: "plain", stadium: "arena", player: "Robben 11" },
   { club: "Inter", country: "IT", year: 2025, type: "home", brand: "Nike", colors: ["#0a3d91", K], pattern: "stripes", stadium: "sansiro", player: "Dumfries 2" },
