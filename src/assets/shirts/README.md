@@ -8,6 +8,7 @@ Save a picture of a shirt in this folder under the name below and it replaces th
 | PSV (Coen Dillen) | `psv-2026-special.jpg` |
 | PSV | `psv-2026-away.jpg` |
 | PSV | `psv-2025-away.jpg` |
+| PSV (Farfán 17) | `psv-2004-home.jpg` |
 | FC Emmen | `fc-emmen-2022-special.jpg` |
 | FC De Weg Kwijt (18) | `fc-de-weg-kwijt-2024-home.jpg` |
 | Nederland (Dumfries 22) | `nederland-2026-home.jpg` |
