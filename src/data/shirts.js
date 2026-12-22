@@ -56,6 +56,7 @@ export const SHIRTS = [
   { club: "PSV", country: "NL", year: 2026, type: "special", brand: "Puma", colors: [R, W], pattern: "stripes", stadium: "philips" }, // Coen Dillen tribute shirt (October 2026), 1950s style with the old crest
   { club: "PSV", country: "NL", year: 2026, type: "away", brand: "Puma", colors: [W, W, "#f08a1c"], pattern: "plain", stadium: "philips" },
   { club: "PSV", country: "NL", year: 2025, type: "away", brand: "Puma", colors: ["#1b2340", "#1b2340", W], pattern: "plain", stadium: "philips" },
+  { club: "PSV", country: "NL", year: 2004, type: "home", brand: "Nike", colors: [R, W], pattern: "stripes", stadium: "philips", player: "Farfán 17" }, // Champions League sleeve patch
   { club: "FC Emmen", country: "NL", year: 2022, type: "special", brand: "hummel", colors: ["#d8454f", "#d8454f", W], pattern: "plain", stadium: "emmen" }, // #CheckJeBallen shirt? not a regular home shirt
   { club: "FC De Weg Kwijt", country: "NL", year: 2024, season: "2024–27", type: "home", brand: "", colors: ["#7ac142", W, K], pattern: "stripes", stadium: "bvv", player: "18" }, // own team, worn 2024 until at least 2027
   { club: "Nederland", country: "NL", year: 2026, national: true, type: "home", brand: "Nike", colors: ["#f4581c", "#f4581c", K], pattern: "plain", stadium: "arena", player: "Dumfries 22" },
