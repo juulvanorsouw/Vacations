@@ -105,6 +105,13 @@ const STRINGS = {
     stadiumMapLabel: "Kaart met de stadions van de shirts",
     zoomIn: "Inzoomen",
     zoomOut: "Uitzoomen",
+    paspopWearing: "Juul draagt",
+    paspopReal: "Het echte shirt, zoals op de foto.",
+    paspopFitted: "Het shirt uit de kast, met AI op de foto gezet.",
+    paspopColoured: "Ingekleurd in de clubkleuren, zonder logo of sponsor.",
+    paspopDetails: "Meer over dit shirt",
+    paspopHint: "Klik op een shirt om het aan te trekken.",
+    paspopAlt: (club) => `Juul trapt een bal in het shirt van ${club}`,
   },
   en: {
     siteName: "Juul's travels",
@@ -206,6 +213,13 @@ const STRINGS = {
     stadiumMapLabel: "Map of the shirts' stadiums",
     zoomIn: "Zoom in",
     zoomOut: "Zoom out",
+    paspopWearing: "Juul is wearing",
+    paspopReal: "The real shirt, as in the photo.",
+    paspopFitted: "The shirt from the collection, put on the photo with AI.",
+    paspopColoured: "Coloured in the club colours, without crest or sponsor.",
+    paspopDetails: "More about this shirt",
+    paspopHint: "Click a shirt to put it on.",
+    paspopAlt: (club) => `Juul kicking a ball in the ${club} shirt`,
   },
 };
 

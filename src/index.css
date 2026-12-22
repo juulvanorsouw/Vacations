@@ -370,6 +370,9 @@ body {
 }
 @media (hover: hover) { .shirt-card:hover { transform: translateY(-4px); box-shadow: var(--shadow); } }
 .shirt-card:focus-visible { transform: translateY(-4px); box-shadow: var(--shadow); }
+.shirt-card[aria-pressed="true"] { border-color: var(--pin); box-shadow: 0 0 0 2px var(--pin), var(--shadow-sm); }
+.paspop { background: var(--paper); border: 1px solid var(--line); border-radius: 4px; padding: 8px 8px 10px; box-shadow: var(--shadow-sm); transform: rotate(-.6deg); }
+.paspop-photo { display: block; width: 100%; height: auto; aspect-ratio: 1600 / 1300; object-fit: cover; border-radius: 2px; background: #5f7a46; }
 .shirt-photo { display: block; width: 100%; aspect-ratio: 12 / 11; object-fit: contain; }
 @media (prefers-reduced-motion: reduce) { .shirt-card { transition: none; } }
 
