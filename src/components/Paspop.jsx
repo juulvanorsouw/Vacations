@@ -58,12 +58,16 @@ function drawShirt(shirt, mapPx, shadePx) {
   return c;
 }
 
-export default function Paspop({ shirt, meta, onDetails }) {
+// compact: only the photo and what Juul is wearing, for the corner of the wardrobe.
+// onPaint(canvas) is called every time the photo is repainted, for whoever shows it somewhere else.
+export default function Paspop({ shirt, meta, onDetails, onPaint, compact = false }) {
   const canvasRef = useRef(null);
   const res = useRef(null);          // { photo, mapPx, shadePx } once loaded
   const layers = useRef(new Map());  // shirt id → { src, x, y }: a fitted picture or a drawn shirt
   const shown = useRef(null);        // the layer on screen (null = the real photo)
   const raf = useRef(0);
+  const painted = useRef(null);
+  painted.current = onPaint;
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -99,6 +103,7 @@ export default function Paspop({ shirt, meta, onDetails }) {
       const paint = (k) => {
         ctx.drawImage(photo, -VIEW.x, -VIEW.y);
         if (next) { put(prev, 1); put(next, k); } else put(prev, 1 - k);
+        painted.current?.(canvasRef.current);
       };
       cancelAnimationFrame(raf.current);
       if (prev === next || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) { paint(1); return; }
@@ -125,13 +130,13 @@ export default function Paspop({ shirt, meta, onDetails }) {
       {failed
         ? <img src={photoUrl} alt={t("paspopAlt", shirt.club)} className="paspop-photo" />
         : <canvas ref={canvasRef} width={VIEW.w} height={VIEW.h} role="img" aria-label={t("paspopAlt", shirt.club)} className="paspop-photo" />}
-      <div className="px-1 pt-2.5" aria-live="polite">
+      <div className="paspop-text px-1 pt-2.5" aria-live="polite">
         <p className="m-0 text-[11px] tracking-[.09em] uppercase text-pencil font-bold">{t("paspopWearing")}</p>
         <p className="m-0 font-hand font-bold text-[26px] leading-[1.05] [overflow-wrap:anywhere]">{shirt.club}</p>
         <p className="m-0 text-xs text-ink-2 tabular-nums">{meta}</p>
-        <p className="m-0 mt-1.5 text-xs text-pencil">{shirt.own ? t("paspopReal") : FITTED[shirtSlug(shirt)] ? t("paspopFitted") : t("paspopColoured")}</p>
+        {!compact && <p className="m-0 mt-1.5 text-xs text-pencil">{shirt.own ? t("paspopReal") : FITTED[shirtSlug(shirt)] ? t("paspopFitted") : t("paspopColoured")}</p>}
       </div>
-      <button onClick={onDetails} className="mt-2.5 mx-1 mb-1 inline-flex items-center h-[34px] px-3.5 rounded-full bg-ink text-paper text-[13px] font-medium hover:opacity-90">{t("paspopDetails")}</button>
+      {!compact && <button onClick={onDetails} className="mt-2.5 mx-1 mb-1 inline-flex items-center h-[34px] px-3.5 rounded-full bg-ink text-paper text-[13px] font-medium hover:opacity-90">{t("paspopDetails")}</button>}
     </div>
   );
 }

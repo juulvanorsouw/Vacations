@@ -110,7 +110,10 @@ const STRINGS = {
     paspopFitted: "Het shirt uit de kast, met AI op de foto gezet.",
     paspopColoured: "Ingekleurd in de clubkleuren, zonder logo of sponsor.",
     paspopDetails: "Meer over dit shirt",
-    paspopHint: "Klik op een shirt om het aan te trekken.",
+    kastHint: "Klik op een shirt om het aan te trekken · sleep om het te draaien",
+    kastSwipe: "Veeg opzij voor meer shirts",
+    prevShirt: "Vorig shirt",
+    nextShirt: "Volgend shirt",
     paspopAlt: (club) => `Juul trapt een bal in het shirt van ${club}`,
   },
   en: {
@@ -218,7 +221,10 @@ const STRINGS = {
     paspopFitted: "The shirt from the collection, put on the photo with AI.",
     paspopColoured: "Coloured in the club colours, without crest or sponsor.",
     paspopDetails: "More about this shirt",
-    paspopHint: "Click a shirt to put it on.",
+    kastHint: "Click a shirt to put it on · drag to spin it",
+    kastSwipe: "Swipe sideways for more shirts",
+    prevShirt: "Previous shirt",
+    nextShirt: "Next shirt",
     paspopAlt: (club) => `Juul kicking a ball in the ${club} shirt`,
   },
 };

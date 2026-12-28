@@ -4,6 +4,7 @@ import * as topojson from "topojson-client";
 import { SHIRTS, STADIUMS, COUNTRY_NAMES, shirtSlug } from "@/data/shirts";
 import { t, getLang, locale, countryName } from "@/lib/i18n";
 import Paspop from "@/components/Paspop";
+import Wardrobe3D from "@/components/Wardrobe3D";
 
 const TYPES = ["home", "away", "third", "keeper", "special", "retro", "other"];
 const TYPE_KEY = { home: "typeHome", away: "typeAway", third: "typeThird", keeper: "typeKeeper", special: "typeSpecial", other: "typeOther", retro: "typeRetro" };
@@ -24,9 +25,10 @@ const PHOTO_FILES = import.meta.glob("../assets/shirts/*.{jpg,jpeg,png,webp,avif
 const PHOTOS = Object.fromEntries(Object.entries(PHOTO_FILES).map(([path, url]) => [path.split("/").pop().replace(/\.[^.]+$/, "").toLowerCase(), url]));
 
 const SHAPE = "M38 8 20 14 4 34 18 48 28 40V102H92V40l10 8 14-14-16-20-18-6Q60 22 38 8Z";
+const photoOf = (shirt) => (shirt.photo ? import.meta.env.BASE_URL + shirt.photo : PHOTOS[shirtSlug(shirt)]);
 function ShirtArt({ shirt }) {
   const clip = "sc" + useId().replace(/:/g, "");
-  const photo = shirt.photo ? import.meta.env.BASE_URL + shirt.photo : PHOTOS[shirtSlug(shirt)];
+  const photo = photoOf(shirt);
   if (photo) return <img className="shirt-photo" src={photo} alt="" loading="lazy" />;
   const [a, b, trim] = shirt.colors;
   const marks = [];
@@ -48,6 +50,9 @@ function ShirtArt({ shirt }) {
     </svg>
   );
 }
+
+// What the 3D wardrobe needs of every shirt: its picture and the colour of its cloth.
+const RAIL = SHIRTS.map((s) => ({ id: s.id, url: photoOf(s), color: s.colors[0] }));
 
 function Pitch() {
   return (
@@ -190,9 +195,9 @@ export default function ShirtsView({ view, onViewChange }) {
   const [sel, setSel] = useState(null);
   const [detailId, setDetailId] = useState(null);
   const [wornId, setWornId] = useState(OWN_ID);
-  const paspopRef = useRef(null);
   const mapApi = useRef(null);
   const lastFocus = useRef(null);
+  const photo = useRef({ canvas: null, version: 0 });   // the dress-up photo, for the frame in the wardrobe
   const lang = getLang();
 
   const list = useMemo(() => {
@@ -229,13 +234,25 @@ export default function ShirtsView({ view, onViewChange }) {
   const filtering = !!(q || land || brand || type);
   function reset() { setQ(""); setLand(""); setBrand(""); setType(""); }
 
+  // The rail holds every shirt, club by club; the filters only belong to the stadium map.
+  const order = useMemo(() => [...SHIRTS].sort((a, b) => a.club.localeCompare(b.club, lang) || (b.year || 0) - (a.year || 0)).map((s) => s.id), [lang]);
+  const railLabel = (id) => [SHIRTS[id].club, seasonLabel(SHIRTS[id])].filter(Boolean).join(" · ");
+
   function selectStadium(key) { setSel(key); mapApi.current?.fly(key); }
-  function wear(id) {
-    setWornId(id);
-    paspopRef.current?.scrollIntoView({ block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" });
+
+  // Taking a shirt out happens in the wardrobe itself: it comes forward, its card opens beside it,
+  // and Juul wears it in the photo.
+  function take(id) { setDetailId(id); setWornId(id); }
+  function openDetail(id) {
+    lastFocus.current = document.activeElement;
+    if (view !== "rack") onViewChange("rack");
+    take(id);
   }
-  function openDetail(id) { lastFocus.current = document.activeElement; setDetailId(id); }
   function closeDetail() { setDetailId(null); lastFocus.current?.focus?.(); }
+  function step(d) {
+    const i = order.indexOf(detailId);
+    take(order[i < 0 ? 0 : (i + d + order.length) % order.length]);
+  }
   function showOnMap(key) {
     setDetailId(null);
     setSel(key);
@@ -244,10 +261,15 @@ export default function ShirtsView({ view, onViewChange }) {
   }
   useEffect(() => {
     if (detailId == null) return;
-    const onKey = (e) => { if (e.key === "Escape") closeDetail(); };
+    const onKey = (e) => {
+      if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+      if (e.key === "Escape") closeDetail();
+      else if (e.key === "ArrowLeft") step(-1);
+      else if (e.key === "ArrowRight") step(1);
+    };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [detailId]);
+  });
 
   const detail = detailId == null ? null : SHIRTS[detailId];
   const selSt = sel ? STADIUMS[sel] : null;
@@ -260,7 +282,41 @@ export default function ShirtsView({ view, onViewChange }) {
 
   return (
     <div className="absolute inset-0 overflow-y-auto wall-bg">
-      <div className="max-w-[1240px] mx-auto pt-5 pb-14 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]">
+      {/* The wardrobe is the whole page; taking a shirt out also puts it on in the photo. */}
+      <section hidden={view !== "rack"} className="kast3d-wrap">
+        <Wardrobe3D shirts={RAIL} order={order} outId={detailId} wornId={wornId} onPick={openDetail} onClose={closeDetail} label={railLabel} photo={photo} fallback={(
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] gap-3 p-4">
+            {order.map((id) => <button key={id} onClick={() => openDetail(id)} className="text-[11px] text-center text-[#e9dcc0]"><ShirtArt shirt={SHIRTS[id]} />{SHIRTS[id].club}</button>)}
+          </div>
+        )} />
+        <aside className="kast3d-paspop">
+          <Paspop compact shirt={SHIRTS[wornId]} meta={metaLabel(SHIRTS[wornId])} onPaint={(c) => { photo.current.canvas = c; photo.current.version++; }} />
+        </aside>
+        {!detail && <p className="kast3d-hint"><span className="kast3d-swipe">{t("kastSwipe")} · </span>{t("kastHint")}</p>}
+        {detail && (
+          <div role="dialog" aria-labelledby="shirt-title" className="kast3d-card">
+            <div className="flex items-center gap-1.5 mb-3">
+              <button onClick={() => step(-1)} aria-label={t("prevShirt")} className="w-[34px] h-[34px] rounded-full border border-line-h text-lg leading-none text-ink-2 hover:bg-cream hover:text-ink">‹</button>
+              <button onClick={() => step(1)} aria-label={t("nextShirt")} className="w-[34px] h-[34px] rounded-full border border-line-h text-lg leading-none text-ink-2 hover:bg-cream hover:text-ink">›</button>
+              <span className="ml-1 text-xs text-pencil tabular-nums">{order.indexOf(detail.id) + 1} / {order.length}</span>
+              <button onClick={closeDetail} aria-label={t("close")} className="ml-auto w-[34px] h-[34px] rounded-full text-xl leading-none text-ink-2 hover:bg-cream hover:text-ink">×</button>
+            </div>
+            <h2 id="shirt-title" className="font-hand text-[34px] leading-none m-0 mb-1 text-balance">{detail.club}</h2>
+            <p className="m-0 text-sm text-ink-2 tabular-nums">{metaLabel(detail)}</p>
+            <h3 className="text-[11px] tracking-[.09em] uppercase text-pencil font-bold mt-3.5 mb-1.5">{t("shirtLabel")}</h3>
+            <Facts rows={[[t("brand"), detail.brand || "–"], [t("country"), landLabel(detail.country)], detail.player && [t("printing"), detail.player]]} />
+            {detailSt && (
+              <>
+                <h3 className="text-[11px] tracking-[.09em] uppercase text-pencil font-bold mt-3.5 mb-1.5">{t("homeGround")}</h3>
+                <StadiumPhoto key={detail.stadium} st={detailSt} />
+                <Facts rows={[[t("stadium"), detailSt.name], [t("city"), cityLabel(detailSt)], [t("capacity"), t("about", fmt(detailSt.capacity))], detailSt.opened && [t("opened"), detailSt.opened]]} />
+                <button onClick={() => showOnMap(detail.stadium)} className="inline-flex items-center h-[38px] px-4 rounded-full border border-line-h text-sm font-medium hover:bg-cream">{t("showStadium")}</button>
+              </>
+            )}
+          </div>
+        )}
+      </section>
+      <div hidden={view !== "stadiums"} className="max-w-[1240px] mx-auto pt-5 pb-14 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]">
         <div className="flex flex-wrap items-center gap-2.5 mb-2">
           <input id="shirt-q" type="search" className={`${field} flex-[1_1_180px] max-w-[280px]`} placeholder={t("shirtSearch")} aria-label={t("shirtSearch")} value={q} onChange={(e) => setQ(e.target.value)} />
           <select id="shirt-land" className={field} aria-label={t("allCountries")} value={land} onChange={(e) => setLand(e.target.value)}>
@@ -294,27 +350,6 @@ export default function ShirtsView({ view, onViewChange }) {
           <span>{filtering ? t("shirtsOf", list.length, SHIRTS.length) : t("shirtsN", SHIRTS.length)}</span>
           {filtering && <button className="text-pin underline underline-offset-[3px]" onClick={reset}>{t("clearFilters")}</button>}
         </div>
-
-        <section hidden={view !== "rack"}>
-          <div className="grid gap-x-7 gap-y-6 items-start lg:grid-cols-[320px_minmax(0,1fr)]">
-          <aside ref={paspopRef} className="justify-self-center w-full max-w-[340px] lg:sticky lg:top-3 scroll-mt-3">
-            <Paspop shirt={SHIRTS[wornId]} meta={metaLabel(SHIRTS[wornId])} onDetails={() => openDetail(wornId)} />
-            <p className="m-0 mt-2 text-center text-xs text-ink-2">{t("paspopHint")}</p>
-          </aside>
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-x-[18px] gap-y-[26px]">
-            {list.map((s, i) => (
-              <button key={s.id} className="shirt-card" style={{ "--tilt": `${[-1.3, 0.9, -0.5, 1.4][i % 4]}deg` }} onClick={() => wear(s.id)} aria-pressed={wornId === s.id} aria-label={`${s.club} ${seasonLabel(s)}, ${t(TYPE_KEY[s.type])}`}>
-                <span className="absolute top-2 right-2 text-[10px] font-bold tracking-wider text-pencil">{s.country}</span>
-                <ShirtArt shirt={s} />
-                <span className="font-hand font-bold text-[21px] leading-[1.05] [overflow-wrap:anywhere]">{s.club}</span>
-                <span className="text-xs text-ink-2 tabular-nums">{metaLabel(s)}</span>
-                {s.player && <span className="text-[11px] font-bold uppercase tracking-wider text-pin tabular-nums">{s.player}</span>}
-              </button>
-            ))}
-            {!list.length && <p className="col-span-full py-10 text-center text-ink-2">{t("noShirts")}</p>}
-          </div>
-          </div>
-        </section>
 
         <section hidden={view !== "stadiums"}>
           <div className="grid gap-[18px] items-start lg:grid-cols-[minmax(0,1fr)_320px]">
@@ -360,31 +395,6 @@ export default function ShirtsView({ view, onViewChange }) {
         </section>
       </div>
 
-      {detail && (
-        <div className="fixed inset-0 z-[1000] grid place-items-center p-4 overflow-auto bg-black/50" onClick={(e) => { if (e.target === e.currentTarget) closeDetail(); }}>
-          <div role="dialog" aria-modal="true" aria-labelledby="shirt-title" className="relative bg-paper rounded-xl shadow-[var(--shadow)] w-[min(720px,100%)] grid gap-[22px] p-[22px] sm:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
-            <button autoFocus onClick={closeDetail} aria-label={t("close")} className="absolute top-2.5 right-2.5 w-[34px] h-[34px] rounded-full text-xl leading-none text-ink-2 hover:bg-cream hover:text-ink">×</button>
-            <div className="bg-wall border border-dashed border-line-h rounded-lg px-3.5 pt-4 pb-2.5 text-center self-start max-sm:max-w-[230px] max-sm:justify-self-center">
-              <ShirtArt shirt={detail} />
-              {!detail.photo && !PHOTOS[shirtSlug(detail)] && <span className="text-xs text-pencil">{t("photoSoon")}</span>}
-            </div>
-            <div className="min-w-0">
-              <h2 id="shirt-title" className="font-hand text-[34px] leading-none m-0 mb-1 pr-8 text-balance">{detail.club}</h2>
-              <p className="m-0 text-sm text-ink-2 tabular-nums">{metaLabel(detail)}</p>
-              <h3 className="text-[11px] tracking-[.09em] uppercase text-pencil font-bold mt-3.5 mb-1.5">{t("shirtLabel")}</h3>
-              <Facts rows={[[t("brand"), detail.brand || "–"], [t("country"), landLabel(detail.country)], detail.player && [t("printing"), detail.player]]} />
-              {detailSt && (
-                <>
-                  <h3 className="text-[11px] tracking-[.09em] uppercase text-pencil font-bold mt-3.5 mb-1.5">{t("homeGround")}</h3>
-                  <StadiumPhoto key={detail.stadium} st={detailSt} />
-                  <Facts rows={[[t("stadium"), detailSt.name], [t("city"), cityLabel(detailSt)], [t("capacity"), t("about", fmt(detailSt.capacity))], detailSt.opened && [t("opened"), detailSt.opened]]} />
-                  <button onClick={() => showOnMap(detail.stadium)} className="inline-flex items-center h-[38px] px-4 rounded-full bg-ink text-paper text-sm font-medium hover:opacity-90">{t("showStadium")}</button>
-                </>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
