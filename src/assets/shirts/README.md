@@ -21,6 +21,7 @@ shows it when you turn the shirt round. Without one the back is plain cloth in t
 | AC Milan (Kaká 22) | `ac-milan-2006-home.jpg` |
 | Fiorentina (Batistuta 9) | `fiorentina-1998-home.jpg` |
 | FC Porto (De Jong 26) | `fc-porto-2025-home.jpg` |
+| Sporting CP | `sporting-cp-2025-home.jpg` |
 | Athletic Club (Unai Gómez 30) | `athletic-club-2023-third.jpg` |
 | Ipswich Town | `ipswich-town-2026-home.jpg` |
 | Coventry City | `coventry-city-2026-home.jpg` |
