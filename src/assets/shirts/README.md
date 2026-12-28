@@ -3,6 +3,10 @@
 Save a picture of a shirt in this folder under the name below and it replaces the drawing on the site.
 `.jpg`, `.jpeg`, `.png`, `.webp` and `.avif` all work. A plain or transparent background looks best.
 
+For the back of a shirt, save a second picture with `-back` behind the name, for example
+`inter-2025-home-back.jpg`. Take it straight from behind and crop it like the front; the wardrobe
+shows it when you turn the shirt round. Without one the back is plain cloth in the shirt's colours.
+
 | Shirt | File name |
 |---|---|
 | PSV (Coen Dillen) | `psv-2026-special.jpg` |

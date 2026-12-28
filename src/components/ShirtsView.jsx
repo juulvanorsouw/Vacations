@@ -52,7 +52,8 @@ function ShirtArt({ shirt }) {
 }
 
 // What the 3D wardrobe needs of every shirt: its picture and the colour of its cloth.
-const RAIL = SHIRTS.map((s) => ({ id: s.id, url: photoOf(s), color: s.colors[0] }));
+// A photo of the back is the same file name with -back behind it.
+const RAIL = SHIRTS.map((s) => ({ id: s.id, url: photoOf(s), back: PHOTOS[shirtSlug(s) + "-back"], color: s.colors[0] }));
 
 function Pitch() {
   return (
