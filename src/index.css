@@ -368,9 +368,6 @@ body {
   padding: 3px 10px; border-radius: 999px; background: rgba(20, 14, 10, .85); border: 1px solid rgba(226, 192, 120, .4);
   font: 600 12px/1.3 var(--font-sans); color: #f3eee6;
 }
-.kast3d-hint { position: absolute; left: 0; right: 0; bottom: 10px; margin: 0; text-align: center; font-size: 12px; color: rgba(255, 240, 220, .55); pointer-events: none; }
-.kast3d-hint { padding: 0 12px; text-wrap: balance; }
-@container (min-width: 760px) { .kast3d-swipe { display: none; } }
 @keyframes kast3d-card-in { from { opacity: 0; transform: translateX(14px); } }
 .kast3d-card {
   --paper: #1b1410; --cream: #2c221b; --ink: #f3eee6; --ink-2: #c9c0b4; --pencil: #9b9186; --line: #3a2f27; --line-h: #5a4a3c; --pin: #e2c078;

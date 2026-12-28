@@ -293,7 +293,6 @@ export default function ShirtsView({ view, onViewChange }) {
         <aside className="kast3d-paspop">
           <Paspop compact shirt={SHIRTS[wornId]} meta={metaLabel(SHIRTS[wornId])} onPaint={(c) => { photo.current.canvas = c; photo.current.version++; }} />
         </aside>
-        {!detail && <p className="kast3d-hint"><span className="kast3d-swipe">{t("kastSwipe")} · </span>{t("kastHint")}</p>}
         {detail && (
           <div role="dialog" aria-labelledby="shirt-title" className="kast3d-card">
             <div className="flex items-center gap-1.5 mb-3">
