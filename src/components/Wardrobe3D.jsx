@@ -125,6 +125,7 @@ const inCut = (f, u, v) => f.mask[clamp(Math.floor(v * f.fh), 0, f.fh - 1) * f.f
  * cloth stands out, so the trunk is full and the sleeves are slimmer tubes. It is fullest at the
  * chest, where the hanger holds it open, and hangs in folds that deepen towards the hem.
  */
+const SEAL = 0.0025;   // along the outline the two halves pass through each other by this much, so no slit shows side-on
 function shirtGeometry(field, w, h) {
   const front = new THREE.PlaneGeometry(w, h, 104, 124);
   front.translate(0, -h / 2, 0);
@@ -148,8 +149,8 @@ function shirtGeometry(field, w, h) {
   }
   const back = front.clone(), bp = back.attributes.position, idx = back.index.array;
   for (let i = 0; i < bp.count; i++) {
-    bp.setZ(i, -bp.getZ(i) * 0.8 + back0[i]);                                  // the back hangs a little flatter
-    pos.setZ(i, pos.getZ(i) + back0[i]);
+    bp.setZ(i, -bp.getZ(i) * 0.8 + back0[i] + SEAL);                           // the back hangs a little flatter
+    pos.setZ(i, pos.getZ(i) + back0[i] - SEAL);
   }
   front.computeVertexNormals();
   for (let i = 0; i < idx.length; i += 3) { const t = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = t; }
@@ -234,9 +235,39 @@ function backTexture(front, backPhoto) {
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.globalCompositeOperation = "destination-in";
   g.drawImage(front, 0, 0);
+  meetAtSeam(c, front);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
+}
+
+/**
+ * Lets the back run into the front's colours at the outline. The two photos never agree exactly
+ * along the edge (a stripe ends a little higher, a pale rim is left over), and side-on that shows
+ * as a ragged line where the halves meet. So in a narrow band along the outline the back takes on
+ * the front's own cloth: fully at the edge, not at all a little way in.
+ */
+function meetAtSeam(back, front) {
+  const w = back.width, h = back.height, band = Math.max(5, w * 0.022);
+  const bg = back.getContext("2d", { willReadFrequently: true }), bi = bg.getImageData(0, 0, w, h), b = bi.data;
+  const f = front.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, w, h).data;
+  const d = new Float32Array(w * h);   // distance to the outline, in pixels
+  for (let i = 0; i < w * h; i++) d[i] = f[i * 4 + 3] > 128 ? 1e4 : 0;
+  const at = (x, y) => (x < 0 || y < 0 || x >= w || y >= h ? 0 : d[y * w + x]);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x;
+    if (d[i]) d[i] = Math.min(d[i], at(x - 1, y) + 1, at(x, y - 1) + 1, at(x - 1, y - 1) + 1.414, at(x + 1, y - 1) + 1.414);
+  }
+  for (let y = h - 1; y >= 0; y--) for (let x = w - 1; x >= 0; x--) {
+    const i = y * w + x;
+    if (d[i]) d[i] = Math.min(d[i], at(x + 1, y) + 1, at(x, y + 1) + 1, at(x + 1, y + 1) + 1.414, at(x - 1, y + 1) + 1.414);
+  }
+  for (let i = 0; i < w * h; i++) {
+    if (!d[i] || d[i] >= band) continue;
+    const t = d[i] / band, k = 1 - t * t * (3 - 2 * t), j = i * 4;
+    b[j] += (f[j] - b[j]) * k; b[j + 1] += (f[j + 1] - b[j + 1]) * k; b[j + 2] += (f[j + 2] - b[j + 2]) * k;
+  }
+  bg.putImageData(bi, 0, 0);
 }
 
 /** The cloth of the back: the front squeezed into a few rows and stretched out again, inside the same cut-out. */
@@ -598,7 +629,9 @@ export default function Wardrobe3D({ shirts, order, outId, wornId, onPick, onClo
       const viewH = clamp((per * 0.1 + 1 + zone) / camera.aspect, tall + 0.12, wide ? tall * 1.5 : tall + 0.3), dist = viewH / (2 * TAN);
       visW = viewH * camera.aspect;
       scene.fog.near = dist + 1.2; scene.fog.far = dist + 6;
-      const step = clamp((visW - 1 - zone) / Math.max(per - 1, 1), 0.08, 0.17), len = (per - 1) * step;
+      // Far enough apart that neighbours do not hang through each other and each can be picked; a
+      // rail that then no longer fits the page is swiped along.
+      const step = clamp((visW - 1 - zone) / Math.max(per - 1, 1), wide ? 0.15 : 0.19, 0.22), len = (per - 1) * step;
       panMax = Math.max(0, (len + 1 + zone - visW) / 2);
       panTo = clamp(panTo, -panMax, panMax);
       pan += (panTo - pan) * ease(10);
@@ -620,11 +653,11 @@ export default function Wardrobe3D({ shirts, order, outId, wornId, onPick, onClo
         p.arms.forEach((arm, k) => { arm.visible = k < rows; arm.position.x = x; arm.position.y = railY(Math.min(k, rows - 1)); });
       });
       // On a wide page the cup stands under the framed photo; on a phone it stands in front of the
-      // shirts, and stays in view with the ball while you swipe along the rail.
-      cup.position.x = zone ? left + zone / 2 : pan - visW * 0.17;
+      // middle shirts. Cup and ball keep their place on the bench while you swipe along the rail.
+      cup.position.x = zone ? left + zone / 2 : mid - 0.3;
       cup.position.z = zone ? 0.02 : 0.3;
       cup.scale.setScalar(zone ? 1.05 : 1.2);
-      ball.position.x = zone ? mid + span * 0.33 : pan + visW * 0.27;
+      ball.position.x = zone ? mid + span * 0.33 : mid + 0.36;
 
       const ph = live.current.photo?.current;
       if (ph?.canvas && ph.version !== photoSeen) {
