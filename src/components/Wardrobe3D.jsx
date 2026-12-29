@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+import { fitBack } from "@/lib/fitBack";
 
 // The wardrobe as a real 3D room: a dark dressing room with one brass rail, every shirt on a
 // hanger. A shirt is its own photo wrapped over a body with thickness: the cut-out of the photo
@@ -34,7 +35,7 @@ const loadImage = (src) => new Promise((resolve, reject) => {
  * and the colour of the cloth is carried a little past the new edge so nothing pale creeps back in
  * when the picture is drawn small.
  */
-function cutOut(img) {
+export function cutOut(img) {
   const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
   const h = Math.min(TEX_H, ih), w = Math.round((iw * h) / ih), n = w * h;
   const c = document.createElement("canvas");
@@ -176,7 +177,7 @@ function knitNormals() {
  * A photo cropped to the shirt itself. On a white background the white is taken away first, working
  * inwards from the border of the picture, so white parts of the shirt itself stay.
  */
-function cropToShirt(img) {
+export function cropToShirt(img) {
   const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
   const c = document.createElement("canvas");
   c.width = w; c.height = h;
@@ -212,17 +213,19 @@ function cropToShirt(img) {
 
 /**
  * The real back of a shirt, from its own photo: turned round (you look at it from behind) and
- * fitted into the outline of the front, so both sides of the cloth share one edge. Where the back
- * is a little narrower than the front, its own cloth is carried outwards to the edge, so the two
- * sides meet in the shirt's colours at the seam.
+ * fitted into the outline of the front (see lib/fitBack.js), so both sides of the cloth share one
+ * edge. Where the fit leaves a gap, the back's own cloth is carried outwards to the edge, so the
+ * two sides meet in the shirt's colours at the seam.
  */
-function backTexture(front, backImg) {
+function backTexture(front, backPhoto) {
   const c = document.createElement("canvas");
   c.width = front.width; c.height = front.height;
+  const fitted = fitBack(front, backPhoto), backImg = fitted || backPhoto;   // part by part; box on box when a shape cannot be read
   const g = c.getContext("2d");
   g.imageSmoothingQuality = "high";
   g.translate(c.width, 0); g.scale(-1, 1);
-  g.drawImage(backImg, -c.width * 0.012, -c.height * 0.006, c.width * 1.024, c.height * 1.012);   // a touch larger: its pale rim falls outside the outline
+  if (fitted) g.drawImage(fitted, 0, 0);
+  else g.drawImage(backImg, -c.width * 0.012, -c.height * 0.006, c.width * 1.024, c.height * 1.012);   // a touch larger: its pale rim falls outside the outline
   g.globalCompositeOperation = "destination-over";
   for (const grow of [ 1.04, 1.07, 1.11, 1.16, 1.24]) {
     const gw = c.width * grow, gh = c.height * (1 + (grow - 1) * 0.6);
