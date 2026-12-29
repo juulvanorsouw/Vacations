@@ -645,7 +645,10 @@ export default function Wardrobe3D({ shirts, order, outId, wornId, onPick, onClo
       // Two rails unless the page is very wide; the room is as tall as its rails and the camera frames it.
       const wide = W >= 760, rows = n > 10 && camera.aspect < 2.3 ? 2 : 1, per = Math.ceil(n / rows);
       const zone = wide ? FRAME_ZONE * (rows === 2 ? 1.45 : 1) : 0;
-      const tall = rows * ROW + 0.45, lookY = (rows * ROW + 0.27) / 2;
+      // A phone has no room beside the rails, but plenty of height: there the rails hang higher, and the
+      // photo, the cup and the ball stand in a row on the bench underneath, clear of the shirts.
+      const lift = wide ? 0 : 0.56;
+      const tall = rows * ROW + 0.45 + lift, lookY = (rows * ROW + 0.27 + lift) / 2;
       const viewH = clamp((per * 0.1 + 1 + zone) / camera.aspect, tall + 0.12, wide ? tall * 1.5 : tall + 0.3), dist = viewH / (2 * TAN);
       visW = viewH * camera.aspect;
       scene.fog.near = dist + 1.2; scene.fog.far = dist + 6;
@@ -662,7 +665,7 @@ export default function Wardrobe3D({ shirts, order, outId, wornId, onPick, onClo
 
       const span = Math.max(len, Math.min(visW - 1 - zone, 3));   // with few shirts the wardrobe keeps its width
       const total = span + zone, left = -total / 2 - 0.42, mid = zone / 2;   // mid: the middle of the shirts
-      const railY = (row) => RAIL_Y + (rows - 1 - row) * ROW, inside = rows * ROW + 0.36;
+      const railY = (row) => RAIL_Y + lift + (rows - 1 - row) * ROW, inside = rows * ROW + 0.36 + lift;
       shelf.position.y = railY(0) + 0.28;
       rails.forEach((r, k) => { r.visible = k < rows; r.position.y = railY(Math.min(k, rows - 1)); r.scale.y = total + 0.86; });
       ends.forEach((e, k) => { e.position.set((k ? 1 : -1) * (total / 2 + 0.46), inside / 2 - 0.05, -0.16); e.scale.y = inside; });
@@ -672,12 +675,12 @@ export default function Wardrobe3D({ shirts, order, outId, wornId, onPick, onClo
         p.post.position.set(x, inside / 2 - 0.05, -0.4); p.post.scale.y = inside;
         p.arms.forEach((arm, k) => { arm.visible = k < rows; arm.position.x = x; arm.position.y = railY(Math.min(k, rows - 1)); });
       });
-      // On a wide page the cup stands under the framed photo; on a phone it stands in front of the
-      // middle shirts. Cup and ball keep their place on the bench while you swipe along the rail.
-      cup.position.x = zone ? left + zone * 0.87 : mid - 0.3;
-      cup.position.z = zone ? 0.26 : 0.3;
-      cup.scale.setScalar(zone ? 0.79 : 0.9);
-      ball.position.x = zone ? mid + span * 0.33 : mid + 0.36;
+      // On a wide page the cup stands by the framed photo and keeps its place on the bench. On a phone
+      // photo, cup and ball stay in view while the rails slide past above them.
+      cup.position.x = zone ? left + zone * 0.87 : pan + visW * 0.19;
+      cup.position.z = zone ? 0.26 : 0.24;
+      cup.scale.setScalar(zone ? 0.79 : 0.86);
+      ball.position.x = zone ? mid + span * 0.33 : pan + visW * 0.385;
 
       const ph = live.current.photo?.current;
       if (ph?.canvas && ph.version !== photoSeen) {
@@ -694,19 +697,19 @@ export default function Wardrobe3D({ shirts, order, outId, wornId, onPick, onClo
         }
         photoTex.needsUpdate = true;
       }
-      picture.visible = !!zone && !!photoTex;
+      picture.visible = !!photoTex;
       // The framed photo stands on the bench, leaning against the wall, with the cup in front of its corner.
-      const frameScale = rows === 2 ? 1.35 : 1, frameTop = 0.05 + FH * frameScale;
+      const frameScale = !zone ? 1 : rows === 2 ? 1.35 : 1, frameTop = 0.05 + FH * frameScale;
       picture.scale.setScalar(frameScale);
       picture.rotation.x = -0.13;
-      picture.position.set(left + zone * 0.43, 0.05 + (FH * frameScale * Math.cos(0.13)) / 2, -0.3 - (FH * frameScale * Math.sin(0.13)) / 2);
+      picture.position.set(zone ? left + zone * 0.43 : pan - visW * 0.21, 0.05 + (FH * frameScale * Math.cos(0.13)) / 2, -0.3 - (FH * frameScale * Math.sin(0.13)) / 2);
       // The pull cord: above the photo, or on a phone short enough to end above the shirts.
-      const under = shelf.position.y - 0.035, cordLen = zone ? Math.min(0.62, (under - frameTop) * 0.55) : 0.24;
+      const under = shelf.position.y - 0.035, cordLen = zone ? Math.min(0.62, (under - frameTop) * 0.55) : 0.09;
       if (live.current.lamp !== lampWas) { lampWas = live.current.lamp; pullSpeed = 1.1; }
       pullSpeed += (-220 * pulled - 11 * pullSpeed) * dt;
       pulled = still ? 0 : pulled + pullSpeed * dt;
       const hang = cordLen + pulled;
-      lampSwitch.position.set(zone ? left + zone * 0.43 : pan + visW * 0.34, under, 0.12);   // on a phone it stays at the right of the screen while you swipe, clear of the photo
+      lampSwitch.position.set(zone ? left + zone * 0.43 : pan + visW * 0.4, under, 0.12);   // on a phone it stays at the right of the screen while you swipe
       lampSwitch.rotation.z = still ? 0 : Math.sin(now / 1300) * 0.012 + pulled * 0.5;
       cord.scale.y = hang; cord.position.y = -hang / 2;
       knob.position.y = -hang; touch.position.y = -hang - 0.05;
@@ -723,10 +726,11 @@ export default function Wardrobe3D({ shirts, order, outId, wornId, onPick, onClo
         if (i == null) { it.group.visible = false; it.cur = null; return; }
         const row = Math.floor(i / per), col = i % per;
         const out = id === outId, hov = !out && outId == null && id === hover;
+        // On a phone the shirts are turned a little further: more of them side by side, less of each hidden.
         const sway = still ? 0 : Math.sin(now / 1100 + id * 1.7) * 0.02;
         const to = out
           ? { x: outX, y: outY, z: outZ, ry: spin + (still ? 0 : Math.sin(now / 1500) * 0.16), dim: 1 }
-          : { x: mid + (col - (per - 1) / 2) * step, y: railY(row), z: hov ? 0.16 : 0, ry: hov ? 0.25 : HUNG_RY + sway, dim: outId != null ? 0.22 : 1 };
+          : { x: mid + (col - (per - 1) / 2) * step, y: railY(row), z: hov ? 0.16 : 0, ry: hov ? 0.25 : (wide ? HUNG_RY : 0.94) + sway, dim: outId != null ? 0.22 : 1 };
         if (!it.cur) it.cur = { ...to, y: to.y + 0.25 };   // a new shirt drops onto the rail
         const c = it.cur, k = ease(out ? 7 : 9);
         c.x += (to.x - c.x) * k; c.y += (to.y - c.y) * k; c.z += (to.z - c.z) * k; c.ry += (to.ry - c.ry) * k; c.dim += (to.dim - c.dim) * ease(6);
