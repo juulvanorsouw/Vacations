@@ -53,7 +53,12 @@ function ShirtArt({ shirt }) {
 
 // What the 3D wardrobe needs of every shirt: its picture and the colour of its cloth.
 // A photo of the back is the same file name with -back behind it.
-const RAIL = SHIRTS.map((s) => ({ id: s.id, url: photoOf(s), back: PHOTOS[shirtSlug(s) + "-back"], color: s.colors[0] }));
+// The same photos as scripts/shirts.mjs prepared them for the wardrobe: cut out, the back fitted to
+// the front. A shirt with its own `photo` path, or one the script could not prepare, has none.
+const READY_FILES = import.meta.glob("../assets/shirts-ready/*.webp", { eager: true, query: "?url", import: "default" });
+const READY = Object.fromEntries(Object.entries(READY_FILES).map(([p, url]) => [p.split("/").pop().replace(/\.webp$/, "").toLowerCase(), url]));
+const readyOf = (s, side = "") => (s.photo ? undefined : READY[shirtSlug(s) + side]);
+const RAIL = SHIRTS.map((s) => ({ id: s.id, url: photoOf(s), back: PHOTOS[shirtSlug(s) + "-back"], ready: readyOf(s), readyBack: readyOf(s, "-back"), color: s.colors[0] }));
 
 function Pitch() {
   return (
@@ -285,7 +290,7 @@ export default function ShirtsView({ view, onViewChange }) {
     <div className="absolute inset-0 overflow-y-auto wall-bg">
       {/* The wardrobe is the whole page; taking a shirt out also puts it on in the photo. */}
       <section hidden={view !== "rack"} className="kast3d-wrap">
-        <Wardrobe3D shirts={RAIL} order={order} outId={detailId} wornId={wornId} onPick={openDetail} onClose={closeDetail} label={railLabel} photo={photo} fallback={(
+        <Wardrobe3D shirts={RAIL} order={order} outId={detailId} wornId={wornId} onPick={openDetail} onClose={closeDetail} label={railLabel} photo={photo} lampLabels={[t("lampOn"), t("lampOff")]} fallback={(
           <div className="grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] gap-3 p-4">
             {order.map((id) => <button key={id} onClick={() => openDetail(id)} className="text-[11px] text-center text-[#e9dcc0]"><ShirtArt shirt={SHIRTS[id]} />{SHIRTS[id].club}</button>)}
           </div>

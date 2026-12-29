@@ -7,6 +7,10 @@ For the back of a shirt, save a second picture with `-back` behind the name, for
 `inter-2025-home-back.jpg`. Take it straight from behind and crop it like the front; the wardrobe
 shows it when you turn the shirt round. Without one the back is plain cloth in the shirt's colours.
 
+The wardrobe uses a prepared copy of each photo (cut out, the back fitted to the front), made by
+`npm run shirts` into `src/assets/shirts-ready`. That runs by itself before `npm start` and `npm run build`;
+after adding or replacing a photo while the site is running, run it once or restart.
+
 | Shirt | File name |
 |---|---|
 | PSV (Coen Dillen) | `psv-2026-special.jpg` |

@@ -60,6 +60,8 @@ const STRINGS = {
     continents: { Europa: "Europa", "Azië": "Azië", Afrika: "Afrika", "Noord-Amerika": "Noord-Amerika", "Zuid-Amerika": "Zuid-Amerika", "Oceanië": "Oceanië" },
     // Football shirts
     shirtsName: "Juuls voetbalshirts",
+    lampOn: "Lamp aan",
+    lampOff: "Lamp uit",
     toShirts: "Juuls reizen, naar de voetbalshirts",
     toTrips: "Juuls voetbalshirts, naar de reizen",
     rack: "Rek",
@@ -169,6 +171,8 @@ const STRINGS = {
     continents: { Europa: "Europe", "Azië": "Asia", Afrika: "Africa", "Noord-Amerika": "North America", "Zuid-Amerika": "South America", "Oceanië": "Oceania" },
     // Football shirts
     shirtsName: "Juul's football shirts",
+    lampOn: "Light on",
+    lampOff: "Light off",
     toShirts: "Juul's travels, to the football shirts",
     toTrips: "Juul's football shirts, to the travels",
     rack: "Rack",

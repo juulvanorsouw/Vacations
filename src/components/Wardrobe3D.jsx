@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import { fitBack } from "@/lib/fitBack";
+import { cutOut, cropToShirt, broughtDown, backCloth } from "@/lib/shirtCloth";
 
 // The wardrobe as a real 3D room: a dark dressing room with one brass rail, every shirt on a
 // hanger. A shirt is its own photo wrapped over a body with thickness: the cut-out of the photo
@@ -17,7 +17,6 @@ const FOV = 28, TAN = Math.tan((FOV / 2) * Math.PI / 180);
 const ROW = 0.98;                    // from one rail to the next: a shirt on its hanger and some air
 const RAIL_Y = 1.02, HOOK = 0.1, SHIRT_H = 0.68, THICK = 0.062;
 const HUNG_RY = 0.74;                // how far a shirt on the rail is turned away from you
-const TEX_H = 768;                   // shirt pictures are brought down to this height before they go to the graphics card
 const FRAME_ZONE = 0.8;              // room kept free on the left of the rail for the framed photo
 const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -29,54 +28,6 @@ const loadImage = (src) => new Promise((resolve, reject) => {
   img.src = src;
 });
 
-/**
- * The picture as the cloth it goes on: brought down to TEX_H and trimmed three pixels all round.
- * Shop photos are cut out of a white background and keep a pale rim; trimming takes that rim off,
- * and the colour of the cloth is carried a little past the new edge so nothing pale creeps back in
- * when the picture is drawn small.
- */
-export function cutOut(img) {
-  const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
-  const h = Math.min(TEX_H, ih), w = Math.round((iw * h) / ih), n = w * h;
-  const c = document.createElement("canvas");
-  c.width = w; c.height = h;
-  const g = c.getContext("2d", { willReadFrequently: true });
-  g.imageSmoothingQuality = "high";
-  g.drawImage(img, 0, 0, w, h);
-  const im = g.getImageData(0, 0, w, h), px = im.data;
-  let a = new Uint8Array(n);
-  for (let i = 0; i < n; i++) a[i] = px[i * 4 + 3];
-  for (let pass = 0; pass < 3; pass++) {
-    const b = new Uint8Array(n);
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      let m = 255;
-      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-        const v = a[clamp(y + dy, 0, h - 1) * w + clamp(x + dx, 0, w - 1)];
-        if (v < m) m = v;
-      }
-      b[y * w + x] = m;
-    }
-    a = b;
-  }
-  const solid = new Uint8Array(n);
-  for (let i = 0; i < n; i++) solid[i] = a[i] > 200 ? 1 : 0;
-  for (let pass = 0; pass < 6; pass++) {
-    const grown = [];
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const i = y * w + x;
-      if (solid[i]) continue;
-      const from = x > 0 && solid[i - 1] ? i - 1 : x < w - 1 && solid[i + 1] ? i + 1 : y > 0 && solid[i - w] ? i - w : y < h - 1 && solid[i + w] ? i + w : -1;
-      if (from < 0) continue;
-      px[i * 4] = px[from * 4]; px[i * 4 + 1] = px[from * 4 + 1]; px[i * 4 + 2] = px[from * 4 + 2];
-      grown.push(i);
-    }
-    grown.forEach((i) => { solid[i] = 1; });
-  }
-  for (let i = 0; i < n; i++) px[i * 4 + 3] = a[i];
-  g.putImageData(im, 0, 0);
-  return c;
-}
-
 /** Distance to the edge of the cut-out (0 at the edge, 1 well inside) on a small grid, plus the cut-out itself. */
 function fieldOf(img) {
   const fw = 128, fh = Math.max(8, Math.round((fw * img.height) / img.width));
@@ -85,18 +36,8 @@ function fieldOf(img) {
   const g = c.getContext("2d", { willReadFrequently: true });
   g.drawImage(img, 0, 0, fw, fh);
   const px = g.getImageData(0, 0, fw, fh).data;
-  const d = new Float32Array(fw * fh), mask = new Uint8Array(fw * fh);
-  for (let i = 0; i < fw * fh; i++) { mask[i] = px[i * 4 + 3] > 128 ? 1 : 0; d[i] = mask[i] ? 1e4 : 0; }
-  const at = (x, y) => (x < 0 || y < 0 || x >= fw || y >= fh ? 0 : d[y * fw + x]);
-  for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) {
-    const i = y * fw + x;
-    if (d[i]) d[i] = Math.min(d[i], at(x - 1, y) + 1, at(x, y - 1) + 1, at(x - 1, y - 1) + 1.414, at(x + 1, y - 1) + 1.414);
-  }
-  for (let y = fh - 1; y >= 0; y--) for (let x = fw - 1; x >= 0; x--) {
-    const i = y * fw + x;
-    if (d[i]) d[i] = Math.min(d[i], at(x + 1, y) + 1, at(x, y + 1) + 1, at(x + 1, y + 1) + 1.414, at(x - 1, y + 1) + 1.414);
-  }
-  for (let i = 0; i < d.length; i++) d[i] /= fw;   // as a share of the picture's width
+  const mask = new Uint8Array(fw * fh);
+  for (let i = 0; i < fw * fh; i++) mask[i] = px[i * 4 + 3] > 128 ? 1 : 0;
   // Where the trunk ends and the sleeves begin: the sides of the trunk just above the hem.
   const lefts = [], rights = [];
   for (let y = Math.floor(fh * 0.82); y < Math.floor(fh * 0.95); y++) {
@@ -108,7 +49,40 @@ function fieldOf(img) {
     lefts.push(l); rights.push(r);
   }
   const middle = (a, or) => (a.length ? a.sort((p, q) => p - q)[a.length >> 1] : or);
-  const sideL = middle(lefts, 0) / fw, sideR = (middle(rights, fw - 1) + 1) / fw;
+  const L = middle(lefts, 0), R = middle(rights, fw - 1), sideL = L / fw, sideR = (R + 1) / fw;
+  // A shirt is a tube, open at the hem and at the cuffs. The outline of the photo closes there like
+  // any other edge, which would pinch the cloth shut into a cushion. So for measuring, the cloth is
+  // carried on past the hem and past the end of each sleeve: front and back stay apart there.
+  const pad = Math.round(fw * 0.3), th = fh + pad, on = new Uint8Array(fw * th);
+  on.set(mask);
+  const bottom = (x) => { for (let y = fh - 1; y >= 0; y--) if (mask[y * fw + x]) return y; return -1; };
+  const carryOn = (x, from, len) => { for (let y = from + 1; y <= Math.min(th - 1, from + len); y++) on[y * fw + x] = 1; };
+  for (let x = L; x <= R; x++) { const b = bottom(x); if (b > fh * 0.8) carryOn(x, b, pad); }
+  // The cuff is the stretch of a sleeve's lower edge from its lowest point outwards; from there in
+  // to the armpit is the seam under the arm, which stays shut. Sleeves held out level have no such
+  // lowest point and stay closed.
+  const gap = Math.ceil(fw * 0.03);
+  [[L - gap, -1], [R + gap, 1]].forEach(([start, dir]) => {
+    const cols = [];
+    for (let x = start; x >= 0 && x < fw; x += dir) { const b = bottom(x); if (b >= 0) cols.push([x, b]); }
+    if (cols.length < 4) return;
+    const low = Math.max(...cols.map((c) => c[1])), tip = cols.findIndex((c) => c[1] >= low - 1);
+    if (low - cols[0][1] < fw * 0.05 || low > fh * 0.8) return;
+    for (let k = tip; k < cols.length; k++) carryOn(cols[k][0], cols[k][1], Math.round(fw * 0.2));
+  });
+  const far = new Float32Array(fw * th);
+  for (let i = 0; i < fw * th; i++) far[i] = on[i] ? 1e4 : 0;
+  const at = (x, y) => (x < 0 || y < 0 || x >= fw ? 0 : y >= th ? 1e4 : far[y * fw + x]);
+  for (let y = 0; y < th; y++) for (let x = 0; x < fw; x++) {
+    const i = y * fw + x;
+    if (far[i]) far[i] = Math.min(far[i], at(x - 1, y) + 1, at(x, y - 1) + 1, at(x - 1, y - 1) + 1.414, at(x + 1, y - 1) + 1.414);
+  }
+  for (let y = th - 1; y >= 0; y--) for (let x = fw - 1; x >= 0; x--) {
+    const i = y * fw + x;
+    if (far[i]) far[i] = Math.min(far[i], at(x + 1, y) + 1, at(x, y + 1) + 1, at(x + 1, y + 1) + 1.414, at(x - 1, y + 1) + 1.414);
+  }
+  const d = new Float32Array(fw * fh);
+  for (let i = 0; i < d.length; i++) d[i] = far[i] / fw;   // as a share of the picture's width
   return { fw, fh, d, mask, sideL, sideR };
 }
 function sample(f, u, v) {
@@ -130,13 +104,16 @@ function shirtGeometry(field, w, h) {
   const front = new THREE.PlaneGeometry(w, h, 104, 124);
   front.translate(0, -h / 2, 0);
   const pos = front.attributes.position, uv = front.attributes.uv, back0 = new Float32Array(pos.count);
+  const open = new Float32Array(pos.count), shade = new Float32Array(pos.count * 3), shadeBack = new Float32Array(pos.count * 3);
+  const step = (a, b, x) => { const k = clamp((x - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
   for (let i = 0; i < pos.count; i++) {
     const u = uv.getX(i), v = 1 - uv.getY(i), d = sample(field, u, v);
-    const t = clamp((d - 0.012) / 0.2, 0, 1);                                   // front and back meet just inside the edge, so no seam gapes
+    const t = clamp((d - 0.012) / 0.15, 0, 1);                                  // front and back meet just inside the edge, so no seam gapes
     const round = Math.sqrt(1 - (1 - t) * (1 - t));
-    const full = 0.72 + 0.28 * Math.exp(-((v - 0.3) * (v - 0.3)) / 0.05);       // fullest at the chest
+    const full = (0.72 + 0.28 * Math.exp(-((v - 0.3) * (v - 0.3)) / 0.05))      // fullest at the chest
+      * (1 - 0.3 * clamp((v - 0.5) / 0.5, 0, 1));                               // and flatter towards the open hem, where nothing fills it
     const drop = v * v;
-    const folds = (Math.sin(u * 27 + Math.sin(v * 3.1) * 1.3) * 0.0075 + Math.sin(u * 11 + 1.7 + v * 1.4) * 0.006) * (0.12 + drop)
+    const folds = (Math.sin(u * 27 + Math.sin(v * 3.1) * 1.3) * 0.0095 + Math.sin(u * 11 + 1.7 + v * 1.4) * 0.0075) * (0.12 + drop)
       + Math.sin(v * 16 - Math.abs(u - 0.5) * 9) * 0.0022 * (1 - v);            // and a few creases pulling from the shoulders
     // The sleeves are their own tubes: a crease runs down the seam where a sleeve meets the trunk,
     // and from there the sleeve falls back a little, the way it hangs off the end of a hanger.
@@ -145,17 +122,83 @@ function shirtGeometry(field, w, h) {
     const crease = 1 - 0.6 * sleeved * Math.exp(-(out * out) / 0.0005);
     const slim = 1 - 0.22 * arm;
     back0[i] = -0.03 * arm * arm * (3 - 2 * arm) * top;
-    pos.setZ(i, Math.max(0.0008, THICK * round * full * crease * slim + folds * Math.min(1, t * 2.2)));
+    const fold = folds * Math.min(1, t * 2.2);
+    pos.setZ(i, Math.max(0.0008, THICK * round * full * crease * slim + fold));
+    // Less light reaches the bottom of a fold: the valleys are shaded a little, on the back the other way round.
+    open[i] = t;
+    shade.fill(0.74 + 0.26 * step(-0.007, 0.004, fold), i * 3, i * 3 + 3);
+    shadeBack.fill(0.74 + 0.26 * step(-0.007, 0.004, -fold), i * 3, i * 3 + 3);
   }
+  front.setAttribute("open", new THREE.BufferAttribute(open, 1));
+  front.setAttribute("color", new THREE.BufferAttribute(shade, 3));
   const back = front.clone(), bp = back.attributes.position, idx = back.index.array;
   for (let i = 0; i < bp.count; i++) {
     bp.setZ(i, -bp.getZ(i) * 0.8 + back0[i] + SEAL);                           // the back hangs a little flatter
     pos.setZ(i, pos.getZ(i) + back0[i] - SEAL);
   }
+  back.setAttribute("color", new THREE.BufferAttribute(shadeBack, 3));
   front.computeVertexNormals();
   for (let i = 0; i < idx.length; i += 3) { const t = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = t; }
   back.computeVertexNormals();
   return [front, back];
+}
+
+/**
+ * The wooden hanger inside a shirt, bent to that shirt's own shoulders: it follows the top edge of
+ * the cut-out a little way in, so it stays inside the cloth, and only its crest shows above the
+ * collar, where the hook comes out.
+ */
+function hangerGeometry(field, w, h) {
+  const top = (x) => {
+    const u = clamp(0.5 + x / w, 0, 1);
+    for (let k = 0; k < field.fh; k++) if (inCut(field, u, (k + 0.5) / field.fh)) return (k / field.fh) * h;
+    return h;
+  };
+  const reach = clamp(Math.min(0.5 - field.sideL, field.sideR - 0.5) * w * 0.92, 0.1, 0.21), crest = -top(0) + 0.015, pts = [];
+  for (const side of [-1, 1]) {
+    let y = crest;
+    for (let k = 1; k <= 4; k++) {
+      const x = (side * reach * k) / 4;
+      y = Math.min(y - 0.005, -top(x) - 0.026);
+      pts[4 + side * k] = new THREE.Vector3(x, y, 0.003);
+    }
+  }
+  pts[4] = new THREE.Vector3(0, crest, 0.003);
+  const geo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, "catmullrom", 0.4), 40, 0.0085, 10);
+  geo.scale(1, 1, 0.75);   // a hanger is a slat, not a rod
+  return geo;
+}
+
+/** Light from a strip under the shelf, washing down the wall: bright at the top and fading out. */
+function washTexture() {
+  const c = document.createElement("canvas");
+  c.width = 4; c.height = 256;
+  const g = c.getContext("2d"), grad = g.createLinearGradient(0, 0, 0, 256);
+  grad.addColorStop(0, "rgba(255, 206, 140, .62)"); grad.addColorStop(0.18, "rgba(255, 196, 128, .3)"); grad.addColorStop(0.55, "rgba(255, 186, 120, .09)"); grad.addColorStop(1, "rgba(255, 180, 110, 0)");
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 4, 256);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * Lets you see the inside of the cloth through the hem and the cuffs: darker, as it lies in the
+ * shade of the shirt itself. Along the closed seams the inside is left out, it would only peep through.
+ */
+function withInside(m) {
+  m.side = THREE.DoubleSide;
+  m.shadowSide = THREE.BackSide;   // shadows as for one-sided cloth; lit from both sides the shirt would shade itself in streaks
+  m.vertexColors = true;
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", "#include <common>\nattribute float open;\nvarying float vOpen;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvOpen = open;");
+    sh.fragmentShader = sh.fragmentShader
+      .replace("#include <common>", "#include <common>\nvarying float vOpen;")
+      .replace("#include <map_fragment>", "#include <map_fragment>\nif (!gl_FrontFacing) { if (vOpen < 0.3) discard; diffuseColor.rgb *= 0.32; }");
+  };
+  return m;
 }
 
 /** The knit of a football shirt as a bump picture: rows of small raised stitches. */
@@ -172,102 +215,6 @@ function knitNormals() {
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   return tex;
-}
-
-/**
- * A photo cropped to the shirt itself. On a white background the white is taken away first, working
- * inwards from the border of the picture, so white parts of the shirt itself stay.
- */
-export function cropToShirt(img) {
-  const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
-  const c = document.createElement("canvas");
-  c.width = w; c.height = h;
-  const g = c.getContext("2d", { willReadFrequently: true });
-  g.drawImage(img, 0, 0);
-  const im = g.getImageData(0, 0, w, h), px = im.data;
-  if (px[3] > 128) {
-    const white = (i) => px[i * 4 + 3] > 0 && Math.min(px[i * 4], px[i * 4 + 1], px[i * 4 + 2]) >= 251;
-    const todo = [];
-    const take = (i) => { if (white(i)) { px[i * 4 + 3] = 0; todo.push(i); } };
-    for (let x = 0; x < w; x++) { take(x); take((h - 1) * w + x); }
-    for (let y = 0; y < h; y++) { take(y * w); take(y * w + w - 1); }
-    while (todo.length) {
-      const i = todo.pop(), x = i % w;
-      if (x > 0) take(i - 1);
-      if (x < w - 1) take(i + 1);
-      if (i >= w) take(i - w);
-      if (i < (h - 1) * w) take(i + w);
-    }
-    g.putImageData(im, 0, 0);
-  }
-  let x0 = w, y0 = h, x1 = -1, y1 = -1;
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    if (px[(y * w + x) * 4 + 3] < 128) continue;
-    if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
-  }
-  if (x1 < x0) return c;
-  const out = document.createElement("canvas");
-  out.width = x1 - x0 + 1; out.height = y1 - y0 + 1;
-  out.getContext("2d").drawImage(c, x0, y0, out.width, out.height, 0, 0, out.width, out.height);
-  return out;
-}
-
-/**
- * The real back of a shirt, from its own photo: turned round (you look at it from behind) and
- * fitted into the outline of the front (see lib/fitBack.js), so both sides of the cloth share one
- * edge. Where the fit leaves a gap, the back's own cloth is carried outwards to the edge, so the
- * two sides meet in the shirt's colours at the seam.
- */
-function backTexture(front, backPhoto) {
-  const c = document.createElement("canvas");
-  c.width = front.width; c.height = front.height;
-  const fitted = fitBack(front, backPhoto), backImg = fitted || backPhoto;   // part by part; box on box when a shape cannot be read
-  const g = c.getContext("2d");
-  g.imageSmoothingQuality = "high";
-  g.translate(c.width, 0); g.scale(-1, 1);
-  if (fitted) g.drawImage(fitted, 0, 0);
-  else g.drawImage(backImg, -c.width * 0.012, -c.height * 0.006, c.width * 1.024, c.height * 1.012);   // a touch larger: its pale rim falls outside the outline
-  g.globalCompositeOperation = "destination-over";
-  for (const grow of [ 1.04, 1.07, 1.11, 1.16, 1.24]) {
-    const gw = c.width * grow, gh = c.height * (1 + (grow - 1) * 0.6);
-    g.drawImage(backImg, (c.width - gw) / 2, (c.height - gh) / 2, gw, gh);
-  }
-  g.setTransform(1, 0, 0, 1, 0, 0);
-  g.globalCompositeOperation = "destination-in";
-  g.drawImage(front, 0, 0);
-  meetAtSeam(c, front);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-/**
- * Lets the back run into the front's colours at the outline. The two photos never agree exactly
- * along the edge (a stripe ends a little higher, a pale rim is left over), and side-on that shows
- * as a ragged line where the halves meet. So in a narrow band along the outline the back takes on
- * the front's own cloth: fully at the edge, not at all a little way in.
- */
-function meetAtSeam(back, front) {
-  const w = back.width, h = back.height, band = Math.max(5, w * 0.022);
-  const bg = back.getContext("2d", { willReadFrequently: true }), bi = bg.getImageData(0, 0, w, h), b = bi.data;
-  const f = front.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, w, h).data;
-  const d = new Float32Array(w * h);   // distance to the outline, in pixels
-  for (let i = 0; i < w * h; i++) d[i] = f[i * 4 + 3] > 128 ? 1e4 : 0;
-  const at = (x, y) => (x < 0 || y < 0 || x >= w || y >= h ? 0 : d[y * w + x]);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const i = y * w + x;
-    if (d[i]) d[i] = Math.min(d[i], at(x - 1, y) + 1, at(x, y - 1) + 1, at(x - 1, y - 1) + 1.414, at(x + 1, y - 1) + 1.414);
-  }
-  for (let y = h - 1; y >= 0; y--) for (let x = w - 1; x >= 0; x--) {
-    const i = y * w + x;
-    if (d[i]) d[i] = Math.min(d[i], at(x + 1, y) + 1, at(x, y + 1) + 1, at(x + 1, y + 1) + 1.414, at(x - 1, y + 1) + 1.414);
-  }
-  for (let i = 0; i < w * h; i++) {
-    if (!d[i] || d[i] >= band) continue;
-    const t = d[i] / band, k = 1 - t * t * (3 - 2 * t), j = i * 4;
-    b[j] += (f[j] - b[j]) * k; b[j + 1] += (f[j + 1] - b[j + 1]) * k; b[j + 2] += (f[j + 2] - b[j + 2]) * k;
-  }
-  bg.putImageData(bi, 0, 0);
 }
 
 /** The cloth of the back: the front squeezed into a few rows and stretched out again, inside the same cut-out. */
@@ -359,13 +306,16 @@ function slatTexture() {
   return tex;
 }
 
-export default function Wardrobe3D({ shirts, order, outId, wornId, onPick, onClose, label, photo, fallback }) {
+export default function Wardrobe3D({ shirts, order, outId, wornId, onPick, onClose, label, photo, fallback, lampLabels }) {
+  // The light under the shelf has a switch; the wardrobe remembers how you left it.
+  const [lamp, setLamp] = useState(() => { try { return localStorage.getItem("kast-lamp") !== "off"; } catch { return true; } });
+  const toggleLamp = () => setLamp((on) => { try { localStorage.setItem("kast-lamp", on ? "off" : "on"); } catch { /* private window: just not remembered */ } return !on; });
   const boxRef = useRef(null);
   const canvasRef = useRef(null);
   const tipRef = useRef(null);
   const live = useRef({});
   const [failed, setFailed] = useState(false);
-  live.current = { ...live.current, order, outId, wornId, onPick, onClose, label, photo };
+  live.current = { ...live.current, order, outId, wornId, onPick, onClose, label, photo, lamp, toggleLamp, lampLabels };
 
   useEffect(() => {
     const box = boxRef.current, canvas = canvasRef.current, tip = tipRef.current;
@@ -410,12 +360,39 @@ export default function Wardrobe3D({ shirts, order, outId, wornId, onPick, onClo
     const shelf = add(new THREE.BoxGeometry(16, 0.07, 0.62), wood, 0, 1.3, -0.16);                    // shelf above the top rail
     add(new RoundedBoxGeometry(16, 0.1, 0.92, 4, 0.03), mat({ color: "#5e1722", roughness: 0.55 }), 0, 0.0, -0.02);  // bench
     add(new THREE.BoxGeometry(16, 0.5, 0.86), darkWood, 0, -0.3, -0.03);
-    const floor = add(new THREE.PlaneGeometry(16, 8), mat({ color: "#1c130e", roughness: 0.5 }), 0, -0.55, 3.5);
+    const planks = slatTexture();
+    planks.repeat.set(22, 1);
+    const floor = add(new THREE.PlaneGeometry(16, 8), mat({ color: "#5b4636", map: planks, roughness: 0.42 }), 0, -0.55, 3.5);   // boards running towards you
     floor.rotation.x = -Math.PI / 2;
+    // A strip of warm light under the front of the shelf, and its glow down the wall behind the shirts.
+    const glows = [];
+    const glow = (m) => { glows.push({ m, base: m.color.clone() }); return m; };
+    let lampLit = live.current.lamp ? 1 : 0;
+    // Its switch: a pull cord hanging from under the shelf, with a turned wooden knob. Pull it and
+    // it dips and springs back. The group sits where the cord leaves the shelf; everything hangs below.
+    const lampSwitch = new THREE.Group();
+    const rose = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.02, 0.014, 20), brass);
+    rose.position.y = -0.007;
+    const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.0032, 0.0032, 1, 8), mat({ color: "#eadfc6", roughness: 0.9 }));
+    const knob = new THREE.Mesh(new THREE.LatheGeometry([[0, 0], [0.007, 0], [0.01, -0.012], [0.02, -0.03], [0.027, -0.062], [0.029, -0.088], [0.024, -0.1], [0.012, -0.106], [0.016, -0.114], [0.012, -0.124], [0, -0.127]].map(([r, y]) => new THREE.Vector2(r, y)), 28), mat({ color: "#c4935a", roughness: 0.4 }));
+    const touch = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.34, 0.2), new THREE.MeshBasicMaterial({ visible: false }));   // room for a finger
+    cord.castShadow = knob.castShadow = true;
+    lampSwitch.add(rose, cord, knob, touch);
+    scene.add(lampSwitch);
+    let pulled = 0, pullSpeed = 0, lampWas = live.current.lamp;
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(16, 0.012, 0.025), glow(new THREE.MeshBasicMaterial({ color: "#ffe6bd" })));
+    strip.position.set(0, -0.041, 0.26);
+    const wash = new THREE.Mesh(new THREE.PlaneGeometry(16, 1.7), glow(new THREE.MeshBasicMaterial({ map: washTexture(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })));
+    wash.position.set(0, -0.035 - 0.85, -0.292);
+    shelf.add(strip, wash);
+    add(new THREE.BoxGeometry(16, 0.035, 0.03), brass, 0, 0.058, 0.43);                                // brass edge along the front of the bench
+    const beech = mat({ color: "#c4935a", roughness: 0.42 });
     const railGeo = new THREE.CylinderGeometry(0.012, 0.012, 1, 20);
     const rails = [0, 1].map(() => { const r = add(railGeo, brass, 0, RAIL_Y, 0); r.rotation.z = Math.PI / 2; r.castShadow = true; return r; });
     const postGeo = new THREE.BoxGeometry(0.07, 1, 0.07), endGeo = new THREE.BoxGeometry(0.08, 1, 0.62), armGeo = new THREE.BoxGeometry(0.02, 0.02, 0.44);
     const posts = [0, 1, 2, 3].map(() => ({ post: add(postGeo, wood, 0, 0.64, -0.4), arms: [add(armGeo, brass, 0, RAIL_Y, -0.2), add(armGeo, brass, 0, RAIL_Y, -0.2)] }));
+    const rosette = new THREE.SphereGeometry(0.021, 16, 12);
+    posts.forEach((p) => p.arms.forEach((arm) => { const knob = new THREE.Mesh(rosette, brass); knob.position.z = 0.2; knob.castShadow = true; arm.add(knob); }));   // a brass knob where each arm holds the rail
     const ends = [add(endGeo, wood, 0, 0.64, -0.16), add(endGeo, wood, 0, 0.64, -0.16)];
     // On the bench: the Footy cup under the framed photo, and a football further along.
     // The cup is modelled after the real one: black plinth with a plate, ringed foot, knobbed stem,
@@ -524,37 +501,73 @@ export default function Wardrobe3D({ shirts, order, outId, wornId, onPick, onClo
     const pickable = [];
     let gone = false;
     const aniso = renderer.capabilities.getMaxAnisotropy(), knit = knitNormals();
+    // The photos normally come prepared (scripts/shirts.mjs): the front cut out, the back fitted to
+    // it. A shirt without prepared photos gets that work done here, which takes a moment for a front
+    // and several times longer for a back. Either way the shirts are built one at a time with a
+    // breath in between, fronts first: each hangs on the rail as soon as it is ready, with plain
+    // cloth behind. The real backs follow when the page has time to spare, the shirt you took out first.
+    const fronts = [], backs = [];
+    let busy = false, loading = shirts.length;
+    const spare = (fn) => (window.requestIdleCallback ? window.requestIdleCallback(fn, { timeout: 250 }) : setTimeout(fn, 30));
+    const buildFront = ({ s, loaded, ready }) => {
+      const img = ready ? loaded : cutOut(loaded), field = fieldOf(img), h = SHIRT_H, w = (h * img.width) / img.height;
+      const [gf, gb] = shirtGeometry(field, w, h);
+      const tex = new THREE.CanvasTexture(img);
+      tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = aniso; tex.needsUpdate = true;
+      const knitOf = () => { const k = knit.clone(); k.repeat.set(w * 150, h * 150); k.needsUpdate = true; return k; };
+      const cloth = { alphaTest: 0.5, roughness: 0.86, envMapIntensity: 0.55, normalScale: new THREE.Vector2(0.3, 0.3), sheen: 0.3, sheenRoughness: 0.55, sheenColor: new THREE.Color("#b9b4ad") };   // polyester: matt, with a soft glow where the cloth turns away
+      const backTex = clothTexture(img);
+      backTex.anisotropy = aniso;
+      const mf = withInside(new THREE.MeshPhysicalMaterial({ ...cloth, map: tex, normalMap: knitOf() }));
+      const mb = withInside(new THREE.MeshPhysicalMaterial({ ...cloth, map: backTex, normalMap: knitOf() }));
+      const front = new THREE.Mesh(gf, mf), back = new THREE.Mesh(gb, mb);
+      front.castShadow = front.receiveShadow = back.receiveShadow = true;
+      front.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: tex, alphaTest: 0.5 });
+      front.userData.id = back.userData.id = s.id;
+      const body = new THREE.Group();
+      front.position.y = back.position.y = -HOOK + 0.012;
+      body.add(front, back);
+      const hook = new THREE.Group(), ring = new THREE.Mesh(hookGeo, steel), stem = new THREE.Mesh(stemGeo, steel);
+      ring.rotation.z = -Math.PI * 0.2; ring.position.y = -0.014;
+      stem.position.y = -0.04 - (HOOK - 0.046) / 2;
+      hook.add(ring, stem);
+      const hanger = new THREE.Mesh(hangerGeometry(field, w, h), beech);
+      hanger.position.y = front.position.y;
+      hanger.castShadow = true;
+      body.add(hanger);
+      const group = new THREE.Group();
+      group.add(body, hook);
+      group.visible = false;
+      scene.add(group);
+      pickable.push(front, back);
+      items.set(s.id, { group, body, hook, hookMeshes: [ring, stem], mats: [mf, mb], field, cur: null, dim: 1 });
+      if (s.back || (ready && s.readyBack)) backs.push({ s, img, mb, ready });
+    };
+    const buildBack = ({ s, img, mb, ready }) => loadImage(ready && s.readyBack ? s.readyBack : s.back).then((photo) => {
+      if (gone) return;
+      const tex = new THREE.CanvasTexture(ready && s.readyBack ? photo : backCloth(img, cropToShirt(broughtDown(photo, Math.round(img.height * 1.4)))));
+      tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = aniso;
+      mb.map.dispose();
+      mb.map = tex;
+    }).catch(() => {});
+    const next = () => {
+      if (gone) { busy = false; return; }
+      if (fronts.length) {
+        // A few at a time: as many as fit in a twentieth of a second, then the page gets to draw.
+        for (const until = performance.now() + 50; fronts.length && performance.now() < until;) {
+          try { buildFront(fronts.shift()); } catch { /* a photo that cannot be read: that shirt stays off the rail */ }
+        }
+        setTimeout(next, 0);
+        return;
+      }
+      if (loading || !backs.length) { busy = false; return; }   // backs wait until every front hangs
+      const out = backs.findIndex((b) => b.s.id === live.current.outId), job = backs.splice(Math.max(out, 0), 1)[0];
+      spare(() => buildBack(job).then(next));
+    };
+    const kick = () => { if (!busy) { busy = true; setTimeout(next, 0); } };
     shirts.forEach((s) => {
-      Promise.all([s.url ? loadImage(s.url) : drawnShirt(s.color), s.back ? loadImage(s.back).catch(() => null) : null]).then(([loaded, backPhoto]) => {
-        if (gone) return;
-        const img = cutOut(loaded), field = fieldOf(img), h = SHIRT_H, w = (h * img.width) / img.height;
-        const [gf, gb] = shirtGeometry(field, w, h);
-        const tex = new THREE.CanvasTexture(img);
-        tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = aniso; tex.needsUpdate = true;
-        const knitOf = () => { const k = knit.clone(); k.repeat.set(w * 150, h * 150); k.needsUpdate = true; return k; };
-        const cloth = { alphaTest: 0.5, roughness: 0.86, envMapIntensity: 0.55, normalScale: new THREE.Vector2(0.22, 0.22), sheen: 0.1, sheenRoughness: 0.8 };
-        const backTex = backPhoto ? backTexture(img, cropToShirt(backPhoto)) : clothTexture(img);
-        backTex.anisotropy = aniso;
-        const mf = new THREE.MeshPhysicalMaterial({ ...cloth, map: tex, normalMap: knitOf() });
-        const mb = new THREE.MeshPhysicalMaterial({ ...cloth, map: backTex, normalMap: knitOf() });
-        const front = new THREE.Mesh(gf, mf), back = new THREE.Mesh(gb, mb);
-        front.castShadow = front.receiveShadow = back.receiveShadow = true;
-        front.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: tex, alphaTest: 0.5 });
-        front.userData.id = back.userData.id = s.id;
-        const body = new THREE.Group();
-        front.position.y = back.position.y = -HOOK + 0.012;
-        body.add(front, back);
-        const hook = new THREE.Group(), ring = new THREE.Mesh(hookGeo, steel), stem = new THREE.Mesh(stemGeo, steel);
-        ring.rotation.z = -Math.PI * 0.2; ring.position.y = -0.014;
-        stem.position.y = -0.04 - (HOOK - 0.046) / 2;
-        hook.add(ring, stem);
-        const group = new THREE.Group();
-        group.add(body, hook);
-        group.visible = false;
-        scene.add(group);
-        pickable.push(front, back);
-        items.set(s.id, { group, body, hook, hookMeshes: [ring, stem], mats: [mf, mb], field, cur: null, dim: 1 });
-      }).catch(() => {});
+      const raw = () => (s.url ? loadImage(s.url) : drawnShirt(s.color)).then((loaded) => ({ s, loaded }));
+      (s.ready ? loadImage(s.ready).then((loaded) => ({ s, loaded, ready: true }), raw) : raw()).then((job) => { fronts.push(job); }).catch(() => {}).finally(() => { loading--; kick(); });
     });
 
     // Size, layout and the sideways drag.
@@ -581,10 +594,16 @@ export default function Wardrobe3D({ shirts, order, outId, wornId, onPick, onClo
       }
       return null;
     };
-    let down = null;
+    const onSwitch = (e) => {
+      const r = canvas.getBoundingClientRect();
+      ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+      ray.setFromCamera(ndc, camera);
+      return live.current.outId == null && ray.intersectObject(touch, false).length > 0;
+    };
+    let down = null, overSwitch = false;
     const onDown = (e) => { down = { x: e.clientX, lastX: e.clientX, moved: false }; canvas.setPointerCapture?.(e.pointerId); };
     const onMove = (e) => {
-      if (!down) { if (e.pointerType === "mouse") hoverId = hit(e); return; }
+      if (!down) { if (e.pointerType === "mouse") { hoverId = hit(e); overSwitch = hoverId == null && onSwitch(e); } return; }
       const dx = e.clientX - down.lastX;
       down.lastX = e.clientX;
       if (Math.abs(e.clientX - down.x) > 5) down.moved = true;
@@ -597,10 +616,11 @@ export default function Wardrobe3D({ shirts, order, outId, wornId, onPick, onClo
       down = null;
       if (!d || d.moved) return;
       const id = hit(e), out = live.current.outId;
-      if (id != null && id !== out) live.current.onPick(id);
+      if (id == null && onSwitch(e)) live.current.toggleLamp();
+      else if (id != null && id !== out) live.current.onPick(id);
       else if (id == null && out != null) live.current.onClose();
     };
-    const onLeave = () => { hoverId = null; };
+    const onLeave = () => { hoverId = null; overSwitch = false; };
     const onWheel = (e) => {
       if (!panMax || live.current.outId != null || Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
       e.preventDefault();
@@ -654,9 +674,9 @@ export default function Wardrobe3D({ shirts, order, outId, wornId, onPick, onClo
       });
       // On a wide page the cup stands under the framed photo; on a phone it stands in front of the
       // middle shirts. Cup and ball keep their place on the bench while you swipe along the rail.
-      cup.position.x = zone ? left + zone / 2 : mid - 0.3;
-      cup.position.z = zone ? 0.02 : 0.3;
-      cup.scale.setScalar(zone ? 1.05 : 1.2);
+      cup.position.x = zone ? left + zone * 0.87 : mid - 0.3;
+      cup.position.z = zone ? 0.26 : 0.3;
+      cup.scale.setScalar(zone ? 0.79 : 0.9);
       ball.position.x = zone ? mid + span * 0.33 : mid + 0.36;
 
       const ph = live.current.photo?.current;
@@ -675,8 +695,22 @@ export default function Wardrobe3D({ shirts, order, outId, wornId, onPick, onClo
         photoTex.needsUpdate = true;
       }
       picture.visible = !!zone && !!photoTex;
-      picture.position.set(left + zone / 2, lookY + 0.06, -0.45);
-      picture.scale.setScalar(rows === 2 ? 1.5 : 1);
+      // The framed photo stands on the bench, leaning against the wall, with the cup in front of its corner.
+      const frameScale = rows === 2 ? 1.35 : 1, frameTop = 0.05 + FH * frameScale;
+      picture.scale.setScalar(frameScale);
+      picture.rotation.x = -0.13;
+      picture.position.set(left + zone * 0.43, 0.05 + (FH * frameScale * Math.cos(0.13)) / 2, -0.3 - (FH * frameScale * Math.sin(0.13)) / 2);
+      // The pull cord: above the photo, or on a phone short enough to end above the shirts.
+      const under = shelf.position.y - 0.035, cordLen = zone ? Math.min(0.62, (under - frameTop) * 0.55) : 0.24;
+      if (live.current.lamp !== lampWas) { lampWas = live.current.lamp; pullSpeed = 1.1; }
+      pullSpeed += (-220 * pulled - 11 * pullSpeed) * dt;
+      pulled = still ? 0 : pulled + pullSpeed * dt;
+      const hang = cordLen + pulled;
+      lampSwitch.position.set(zone ? left + zone * 0.43 : pan + visW * 0.34, under, 0.12);   // on a phone it stays at the right of the screen while you swipe, clear of the photo
+      lampSwitch.rotation.z = still ? 0 : Math.sin(now / 1300) * 0.012 + pulled * 0.5;
+      cord.scale.y = hang; cord.position.y = -hang / 2;
+      knob.position.y = -hang; touch.position.y = -hang - 0.05;
+      knob.scale.setScalar(zone ? 1.6 : 1.15);
 
       if (outId !== lastOut) { spin = 0; lastOut = outId; }
       // A shirt you took out comes so close that it fills most of the height (the top half on a phone,
@@ -707,15 +741,24 @@ export default function Wardrobe3D({ shirts, order, outId, wornId, onPick, onClo
       });
       roomDim += ((outId != null ? 0.2 : 1) - roomDim) * ease(6);
       dimmable.forEach(({ m, base }) => m.color.copy(base).multiplyScalar(roomDim));
+      lampLit += ((live.current.lamp ? 1 : 0) - lampLit) * ease(9);
+      glows.forEach(({ m, base }) => m.color.copy(base).multiplyScalar(roomDim * lampLit));
+      hemi.intensity = 0.43 + 0.12 * lampLit;   // the strip adds a little to the light in the room
 
       const tipFor = outId == null ? items.get(hover) : null;
+      if (!tipFor?.cur && overSwitch && outId == null && tip) {
+        v3.copy(lampSwitch.position); v3.y += knob.position.y - 0.19; v3.project(camera);
+        tip.style.transform = `translate(-50%, 0) translate(${((v3.x + 1) / 2) * W}px, ${((1 - v3.y) / 2) * H}px)`;
+        tip.textContent = live.current.lampLabels?.[live.current.lamp ? 1 : 0] ?? "";
+        tip.style.opacity = 1;
+      } else
       if (tipFor?.cur && tip) {
         v3.set(tipFor.cur.x, tipFor.cur.y - HOOK - SHIRT_H - 0.05, tipFor.cur.z).project(camera);
         tip.style.transform = `translate(-50%, 0) translate(${((v3.x + 1) / 2) * W}px, ${((1 - v3.y) / 2) * H}px)`;
         tip.textContent = live.current.label(hover);
         tip.style.opacity = 1;
       } else if (tip) tip.style.opacity = 0;
-      canvas.style.cursor = outId != null ? "grab" : hover != null ? "pointer" : panMax ? "ew-resize" : "default";
+      canvas.style.cursor = outId != null ? "grab" : hover != null || overSwitch ? "pointer" : panMax ? "ew-resize" : "default";
 
       renderer.render(scene, camera);
     };
@@ -741,6 +784,7 @@ export default function Wardrobe3D({ shirts, order, outId, wornId, onPick, onClo
     <div ref={boxRef} className="kast3d">
       <canvas ref={canvasRef} aria-hidden="true" />
       <span ref={tipRef} className="kast3d-tip" aria-hidden="true" />
+      <button type="button" className="sr-only" aria-pressed={lamp} onClick={toggleLamp}>{lampLabels?.[lamp ? 1 : 0]}</button>
       {/* The same shirts as buttons, for the keyboard and screen readers. */}
       <ul className="sr-only">
         {order.map((id) => (
