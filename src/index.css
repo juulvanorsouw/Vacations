@@ -378,8 +378,10 @@ body {
    paints it); on a narrow one it is this small framed print in the corner. */
 .kast3d-paspop {
   --paper: #efe9dd;
-  position: absolute; left: 10px; top: 10px; width: 124px; pointer-events: none;
+  position: absolute; left: 10px; top: 10px; width: 104px; pointer-events: none; opacity: 0; transition: opacity .25s;
 }
+/* On a phone the photo stands in the room, on the bench. With a shirt out its card covers the bench, so the photo shows here instead. */
+.kast3d-wrap[data-out] .kast3d-paspop { opacity: 1; }
 .kast3d-paspop .paspop { padding: 5px; border: 5px solid #b98c42; border-radius: 2px; transform: none; box-shadow: 0 14px 30px -12px #000, inset 0 0 0 1px rgba(0, 0, 0, .25); }
 .kast3d-paspop .paspop-text { display: none; }
 .kast3d-paspop .paspop-photo { transform: scaleX(-1); }   /* mirrored, like the print in the 3D frame */

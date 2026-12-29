@@ -289,7 +289,7 @@ export default function ShirtsView({ view, onViewChange }) {
   return (
     <div className="absolute inset-0 overflow-y-auto wall-bg">
       {/* The wardrobe is the whole page; taking a shirt out also puts it on in the photo. */}
-      <section hidden={view !== "rack"} className="kast3d-wrap">
+      <section hidden={view !== "rack"} className="kast3d-wrap" data-out={detail ? "" : undefined}>
         <Wardrobe3D shirts={RAIL} order={order} outId={detailId} wornId={wornId} onPick={openDetail} onClose={closeDetail} label={railLabel} photo={photo} lampLabels={[t("lampOn"), t("lampOff")]} fallback={(
           <div className="grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] gap-3 p-4">
             {order.map((id) => <button key={id} onClick={() => openDetail(id)} className="text-[11px] text-center text-[#e9dcc0]"><ShirtArt shirt={SHIRTS[id]} />{SHIRTS[id].club}</button>)}
