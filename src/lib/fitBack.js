@@ -86,7 +86,10 @@ function sleeveOf(on, w, h, x0, x1, inner) {
   const rad = Math.max(1, Math.round(w * 0.006));
   top = smooth(top, x0, x1, rad); bot = smooth(bot, x0, x1, rad);
   const seam = inner === "right" ? x1 : x0 - 1;
-  return { a, b, y0, y1, hold, top, bot, end, tip, seam, wide: Math.abs(seam - tip) >= 0.4 * (y1 - y0) };
+  let free = 0;   // the share of the sleeve's rows that hang free of the trunk
+  for (let y = y0; y <= y1; y++) if (!touch[y]) free++;
+  free /= y1 - y0 + 1;
+  return { a, b, y0, y1, hold, top, bot, end, tip, seam, free, wide: Math.abs(seam - tip) >= 0.4 * (y1 - y0) };
 }
 
 /** The shape of a cut-out shirt: trunk sides, the top and bottom of every trunk column, and both sleeves. */
@@ -127,6 +130,7 @@ function shapeOf(px, w, h, mirror) {
   return { w, h, on, l, r, top, bot, lo, hi, left: sleeveOf(on, w, h, 0, l, "right"), right: sleeveOf(on, w, h, r, w, "left") };
 }
 
+const FOLDED = 0.4;   // a back sleeve that hangs free for under this share of the front's length counts as folded against the trunk
 const TOP_EASE = 0.12, HEM_EASE = 0.1;   // share of a trunk column, from either end, that is eased onto the outline
 
 /**
@@ -185,10 +189,25 @@ export function fitBack(front, back) {
     const sx = B.l + ((x + 0.5 - F.l) / (F.r - F.l)) * (B.r - B.l), sy = trunkY(x, y + 0.5);
     if (!put((y * W + x) * 4, sx, sy) && (x < F.l || x >= F.r)) put((y * W + x) * 4, clamp(sx, B.l + rim + 0.5, B.r - rim - 0.5), sy);
   }
+  const borrowed = [];
+  const free = (S) => ((S.left ? S.left.free : 0) + (S.right ? S.right.free : 0)) / 2;
+  const folded = free(F) > 0.3 && free(B) < FOLDED * free(F);   // judged for both sleeves together, so they match
   for (const side of ["left", "right"]) {
     const f = F[side], b = B[side];
-    if (!f || !b) continue;
+    if (!f) continue;
     const seam = side === "left" ? F.l : F.r - 1, x0 = side === "left" ? 0 : F.r, x1 = side === "left" ? F.l : W;
+    // A back photographed with its long sleeves lying against the trunk shows only a sliver of
+    // them. Stretching that sliver over a sleeve that hangs free on the front smears it, so the
+    // sleeve is then taken from the front photo: the same sleeve, seen from the other side.
+    if (!b || folded) {
+      for (let y = f.y0; y <= f.y1; y++) for (let x = Math.max(x0, f.a[y]); x < Math.min(x1, f.b[y]); x++) {
+        if (!F.on[y * W + x]) continue;
+        const i = (y * W + x) * 4, j = (y * W + (W - 1 - x)) * 4;
+        dst[i] = fr.px[j]; dst[i + 1] = fr.px[j + 1]; dst[i + 2] = fr.px[j + 2]; dst[i + 3] = 255;
+      }
+      borrowed.push(side);
+      continue;
+    }
     if (f.wide && b.wide) {   // short sleeves: column on column, from the tip to the trunk
       for (let x = Math.min(f.tip, seam); x <= Math.max(f.tip, seam); x++) {
         if (x < x0 || x >= x1) continue;
@@ -223,5 +242,6 @@ export function fitBack(front, back) {
   const c = document.createElement("canvas");
   c.width = W; c.height = H;
   c.getContext("2d").putImageData(out, 0, 0);
+  c.dataset.frontSleeves = borrowed.join(" ");
   return c;
 }
