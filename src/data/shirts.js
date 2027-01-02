@@ -85,6 +85,8 @@ export const SHIRTS = [
   { club: "Aston Martin F1", country: "ENG", year: 2023, season: "2023", type: "other", brand: "", colors: ["#1a7f86", "#1a7f86", W], pattern: "plain", player: "Alonso 14" },
   { club: "Williams Racing", country: "ENG", year: 2026, season: "2026", type: "other", brand: "New Era", colors: ["#14213d", "#14213d", "#2f6fd6"], pattern: "plain" },
   { club: "Guinness", country: "IE", type: "other", brand: "", colors: ["#f3efe6", "#f3efe6", K], pattern: "plain" },
+  // Puma's football-style jersey for the 2024 Spanish Grand Prix, in the colours of the Spanish flag.
+  { club: "Scuderia Ferrari", country: "IT", year: 2024, season: "2024", type: "special", brand: "Puma", colors: ["#d8222a", "#d8222a", "#f5b014"], pattern: "plain", player: "Sainz 55" },
 ].map((s, id) => ({ id, ...s }));
 
 /** File name (without extension) of a shirt's picture in src/assets/shirts/, e.g. "inter-2025-home". */

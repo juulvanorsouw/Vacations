@@ -41,4 +41,5 @@ after adding or replacing a photo while the site is running, run it once or rest
 | Deportivo Mandiyú | `deportivo-mandiyu-2025-home.jpg` |
 | Aston Martin F1 (Alonso 14) | `aston-martin-f1-2023-other.jpg` |
 | Williams Racing | `williams-racing-2026-other.jpg` |
+| Scuderia Ferrari (Sainz 55) | `scuderia-ferrari-2024-special.jpg` |
 | Guinness | `guinness-other.jpg` |
